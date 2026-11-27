@@ -598,10 +598,10 @@ class OcrustarDevice:
             hex_str = " ".join(f"{b:02X}" for b in resp)
             print(f"  ← {hex_str}")
 
-        if resp and resp[:4] == b"\xff\xff\xff\xff":
+        if resp and resp[:4] in (b"\xff\xff\xff\xff", b"\xfa\xfa\xfa\xfa"):
             print("  ✓ Done")
             return True
-        print("  ✗ Thiết bị không xác nhận (không thấy FF FF FF FF)")
+        print("  ✗ Thiết bị không xác nhận")
         return False
 
     def learn(self, timeout=15):

@@ -362,15 +362,34 @@ PAGE = r"""<!DOCTYPE html>
     --text: #f2f3fa; --muted: #9aa0c3;
     --accent1: #6a5cff; --accent2: #00c2ff;
     --ok: #2fd67a; --err: #ff6b6b;
+    --btn-bg: rgba(255,255,255,.07); --btn-bg-active: rgba(255,255,255,.14);
+    --input-bg: rgba(255,255,255,.06);
+    --tabbar-bg: rgba(15,18,36,.92); --badge-bg: rgba(22,26,48,.92);
+    --icon: #a9c8ff; --icon-soft: #cfe6ff;
+    --h1a: #ffffff; --h1b: #bcd7ff; --h2: #dfe4ff; --guide: #d6daf2;
+    --ok-text: #b9f4d2; --err-text: #ffc4c4; --danger: #ff9c9c;
+    --glow1: rgba(0,194,255,.16); --glow2: rgba(106,92,255,.22);
+  }
+  html[data-theme="light"] {
+    --bg1: #e9edf7; --bg2: #f8faff;
+    --card: rgba(255,255,255,.78); --card-border: rgba(23,28,66,.13);
+    --text: #1d2138; --muted: #5d637e;
+    --btn-bg: rgba(255,255,255,.65); --btn-bg-active: rgba(255,255,255,.95);
+    --input-bg: rgba(255,255,255,.85);
+    --tabbar-bg: rgba(255,255,255,.9); --badge-bg: rgba(255,255,255,.94);
+    --icon: #4668ad; --icon-soft: #4668ad;
+    --h1a: #232946; --h1b: #4668ad; --h2: #2a3050; --guide: #333a5c;
+    --ok-text: #0d7a43; --err-text: #c62f2f; --danger: #d33a3a;
+    --glow1: rgba(0,140,220,.12); --glow2: rgba(106,92,255,.13);
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; padding: 0; }
   body {
     font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
-    color: var(--text); min-height: 100vh; padding: 18px 16px 118px;
+    color: var(--text); min-height: 100vh; padding: 18px 16px 132px;
     background:
-      radial-gradient(600px 300px at 85% -5%, rgba(0,194,255,.16), transparent 60%),
-      radial-gradient(700px 380px at -10% 0%, rgba(106,92,255,.22), transparent 60%),
+      radial-gradient(600px 300px at 85% -5%, var(--glow1), transparent 60%),
+      radial-gradient(700px 380px at -10% 0%, var(--glow2), transparent 60%),
       linear-gradient(160deg, var(--bg2), var(--bg1) 55%);
     background-attachment: fixed;
   }
@@ -387,10 +406,10 @@ PAGE = r"""<!DOCTYPE html>
   .waves .w2 { animation-delay: .35s; } .waves .w3 { animation-delay: .7s; }
   @keyframes wavePulse { 0%,100% { opacity: .2; } 50% { opacity: 1; } }
   h1 { font-size: 21px; margin: 0; letter-spacing: .2px;
-       background: linear-gradient(90deg, #fff, #bcd7ff);
+       background: linear-gradient(90deg, var(--h1a), var(--h1b));
        -webkit-background-clip: text; background-clip: text; color: transparent; }
   .sub { color: var(--muted); font-size: 13px; margin: 2px 0 16px; }
-  h2 { font-size: 15px; margin: 22px 0 10px; color: #dfe4ff; }
+  h2 { font-size: 15px; margin: 22px 0 10px; color: var(--h2); }
 
   /* Thanh trạng thái thiết bị (to, dưới tiêu đề) */
   .usb-bar { display: flex; align-items: center; gap: 10px;
@@ -400,9 +419,9 @@ PAGE = r"""<!DOCTYPE html>
              transition: border-color .3s, color .3s; }
   .usb-bar .dot { width: 11px; height: 11px; border-radius: 50%;
                   background: #8a8fa8; flex: none; transition: background .3s; }
-  .usb-bar.connected { border-color: rgba(47,214,122,.55); color: #b9f4d2; }
+  .usb-bar.connected { border-color: rgba(47,214,122,.55); color: var(--ok-text); }
   .usb-bar.connected .dot { background: var(--ok); animation: dotPulse 1.8s ease-out infinite; }
-  .usb-bar.disconnected { border-color: rgba(255,107,107,.6); color: #ffc4c4; }
+  .usb-bar.disconnected { border-color: rgba(255,107,107,.6); color: var(--err-text); }
   .usb-bar.disconnected .dot { background: var(--err); animation: dotBlink 1s steps(2) infinite; }
   @keyframes dotPulse { 0% { box-shadow: 0 0 0 0 rgba(47,214,122,.5); }
                         100% { box-shadow: 0 0 0 8px rgba(47,214,122,0); } }
@@ -416,7 +435,7 @@ PAGE = r"""<!DOCTYPE html>
           display: flex; flex-direction: column; align-items: center; gap: 5px;
           transition: transform .09s ease, border-color .2s; }
   .tile:active { transform: scale(.94); border-color: rgba(0,194,255,.5); }
-  .tile .ic svg { width: 30px; height: 30px; stroke: #a9c8ff; display: block; }
+  .tile .ic svg { width: 30px; height: 30px; stroke: var(--icon); display: block; }
   .tile .nm { font-size: 13.5px; line-height: 1.25; word-break: break-word; }
   .tile .ct { font-size: 11.5px; color: var(--muted); }
   .tile.add { border-style: dashed; justify-content: center; color: var(--muted);
@@ -434,22 +453,22 @@ PAGE = r"""<!DOCTYPE html>
          display: flex; align-items: center; justify-content: center;
          background: linear-gradient(135deg, rgba(106,92,255,.35), rgba(0,194,255,.25));
          border: 1px solid var(--card-border); }
-  .ric svg { width: 24px; height: 24px; stroke: #cfe6ff; }
+  .ric svg { width: 24px; height: 24px; stroke: var(--icon-soft); }
   .rcard .grow { flex: 1; min-width: 0; }
   .rname { font-size: 16px; font-weight: 600; white-space: nowrap;
            overflow: hidden; text-overflow: ellipsis; }
   .rcount { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
 
   button { font-size: 14.5px; border-radius: 12px; border: 1px solid var(--card-border);
-           background: rgba(255,255,255,.07); color: var(--text);
+           background: var(--btn-bg); color: var(--text);
            padding: 9px 13px; cursor: pointer; transition: transform .08s ease, background .15s; }
-  button:active { transform: scale(.95); background: rgba(255,255,255,.14); }
+  button:active { transform: scale(.95); background: var(--btn-bg-active); }
   button:disabled { opacity: .35; }
   .primary { background: linear-gradient(135deg, var(--accent1), var(--accent2));
              border: none; color: #fff; font-weight: 600;
              box-shadow: 0 6px 18px rgba(80,110,255,.35); }
-  .primary:disabled { background: rgba(255,255,255,.15); box-shadow: none; }
-  .danger { color: #ff9c9c; border-color: rgba(255,107,107,.35); }
+  .primary:disabled { background: var(--btn-bg-active); box-shadow: none; }
+  .danger { color: var(--danger); border-color: rgba(255,107,107,.35); }
 
   /* Lưới nút điều khiển */
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 11px; }
@@ -459,7 +478,7 @@ PAGE = r"""<!DOCTYPE html>
          transition: transform .09s ease, box-shadow .2s ease, border-color .2s; }
   .btn:active { transform: scale(.93); }
   .btn .ic { display: flex; justify-content: center; margin-bottom: 7px; }
-  .btn .ic svg { width: 27px; height: 27px; stroke: #a9c8ff; transition: stroke .2s; }
+  .btn .ic svg { width: 27px; height: 27px; stroke: var(--icon); transition: stroke .2s; }
   .btn .lb { font-size: 13.5px; line-height: 1.25; word-break: break-word; }
   .btn.sent { border-color: rgba(47,214,122,.8); animation: sentPulse .6s ease; }
   .btn.sent .ic svg { stroke: var(--ok); }
@@ -473,7 +492,7 @@ PAGE = r"""<!DOCTYPE html>
   .row { display: flex; align-items: center; gap: 6px; background: var(--card);
          border: 1px solid var(--card-border); border-radius: 14px;
          padding: 8px 10px; margin-bottom: 8px; backdrop-filter: blur(8px); }
-  .row .ic svg { width: 20px; height: 20px; stroke: #a9c8ff; display: block; }
+  .row .ic svg { width: 20px; height: 20px; stroke: var(--icon); display: block; }
   .row .grow { flex: 1; font-size: 14.5px; word-break: break-word; }
   .row button { padding: 7px 10px; font-size: 13.5px; }
 
@@ -482,7 +501,7 @@ PAGE = r"""<!DOCTYPE html>
           border: 1px solid var(--card-border); border-radius: 14px;
           padding: 15px 14px; margin-bottom: 8px; cursor: pointer;
           backdrop-filter: blur(8px); font-size: 15px; }
-  .srow:active { background: rgba(255,255,255,.1); }
+  .srow:active { background: var(--btn-bg-active); }
   .srow .grow { flex: 1; }
   .srow .chev svg { width: 18px; height: 18px; stroke: var(--muted); display: block; }
   .srow .chev { display: flex; transition: transform .25s ease; }
@@ -494,16 +513,19 @@ PAGE = r"""<!DOCTYPE html>
            cursor: pointer; backdrop-filter: blur(8px); }
   .stile:active { transform: scale(.96); }
   .stile .ic { display: flex; justify-content: center; margin-bottom: 8px; }
-  .stile .ic svg { width: 28px; height: 28px; stroke: #a9c8ff; }
-  .guide p, .guide li { font-size: 14px; line-height: 1.55; color: #d6daF2; }
+  .stile .ic svg { width: 28px; height: 28px; stroke: var(--icon); }
+  .guide p, .guide li { font-size: 14px; line-height: 1.55; color: var(--guide); }
   .guide ol { margin: 6px 0; padding-left: 20px; }
 
   label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
   input, select { width: 100%; font-size: 16px; padding: 11px;
                   border: 1px solid var(--card-border); border-radius: 12px;
-                  background: rgba(255,255,255,.06); color: var(--text); outline: none; }
+                  background: var(--input-bg); color: var(--text); outline: none; }
   input:focus, select:focus { border-color: var(--accent2); }
   select option { color: #111; }
+  /* Màn hình remote: chừa trống phía trên cho huy hiệu USB nổi ở góc
+     phải, kẻo nó che mất nút Chỉnh sửa ở hàng trên cùng */
+  #view-remote { padding-top: 38px; }
   .topbar { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
   .topbar .grow { flex: 1; }
   .empty { color: var(--muted); font-size: 14px; padding: 6px 0; }
@@ -515,35 +537,38 @@ PAGE = r"""<!DOCTYPE html>
 
   /* Thanh tab dưới */
   #tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 60;
-            display: grid; grid-template-columns: 1fr 1fr 1fr;
-            background: rgba(15,18,36,.92); border-top: 1px solid var(--card-border);
+            background: var(--tabbar-bg); border-top: 1px solid var(--card-border);
             backdrop-filter: blur(14px);
             padding: 8px 6px calc(8px + env(safe-area-inset-bottom)); }
+  #tabbar .tabs-in { display: grid; grid-template-columns: 1fr 1fr 1fr; margin: 0 auto; }
   #tabbar .tab { background: none; border: none; border-radius: 0;
                  display: flex; flex-direction: column; align-items: center; gap: 3px;
                  color: var(--muted); font-size: 11.5px; padding: 4px 0; }
   #tabbar .tab svg { width: 23px; height: 23px; stroke: var(--muted); transition: stroke .2s; }
-  #tabbar .tab.active { color: #fff; }
+  #tabbar .tab.active { color: var(--text); }
   #tabbar .tab.active svg { stroke: var(--accent2); }
   #tabbar .tab:active { transform: none; background: none; }
 
   /* Huy hiệu USB nhỏ (hiện khi không ở tab Điều khiển IR) */
   .usb-badge { position: fixed; top: 12px; right: 12px; z-index: 60;
     display: flex; align-items: center; gap: 8px;
-    background: rgba(22,26,48,.92); border: 1px solid var(--card-border);
+    background: var(--badge-bg); border: 1px solid var(--card-border);
     border-radius: 999px; padding: 7px 13px; font-size: 12.5px;
     backdrop-filter: blur(10px); transition: border-color .3s, color .3s; }
   .usb-badge .dot { width: 9px; height: 9px; border-radius: 50%;
     background: #8a8fa8; flex: none; transition: background .3s; }
-  .usb-badge.connected { border-color: rgba(47,214,122,.55); color: #b9f4d2; }
+  .usb-badge.connected { border-color: rgba(47,214,122,.55); color: var(--ok-text); }
   .usb-badge.connected .dot { background: var(--ok); animation: dotPulse 1.8s ease-out infinite; }
-  .usb-badge.disconnected { border-color: rgba(255,107,107,.6); color: #ffc4c4; }
+  .usb-badge.disconnected { border-color: rgba(255,107,107,.6); color: var(--err-text); }
   .usb-badge.disconnected .dot { background: var(--err); animation: dotBlink 1s steps(2) infinite; }
 
-  #toast { position: fixed; left: 50%; bottom: 96px; transform: translate(-50%, 80px);
-           max-width: 88vw; max-height: 36vh; overflow: hidden;
+  /* Thông báo nổi: hiện ở mép TRÊN màn hình để không che các nút
+     điều khiển ở phía dưới nữa */
+  #toast { position: fixed; left: 50%; top: calc(10px + env(safe-area-inset-top));
+           transform: translate(-50%, -18px);
+           max-width: min(88vw, 560px); max-height: 30vh; overflow: hidden;
            white-space: pre-line; word-break: break-word;
-           background: rgba(22,26,48,.94); color: var(--text);
+           background: var(--badge-bg); color: var(--text);
            border: 1px solid var(--card-border); border-radius: 20px;
            padding: 11px 18px; font-size: 14px; text-align: center;
            opacity: 0; transition: transform .3s ease, opacity .3s ease;
@@ -551,7 +576,28 @@ PAGE = r"""<!DOCTYPE html>
   #toast.show { transform: translate(-50%, 0); opacity: 1; }
   #toast.ok { border-color: rgba(47,214,122,.6); }
   #toast.err { border-color: rgba(255,107,107,.6); }
+
+  /* Nút đổi chủ đề sáng/tối */
+  .theme-btn { margin-left: auto; width: 42px; height: 42px; flex: none;
+               border-radius: 50%; padding: 0;
+               display: flex; align-items: center; justify-content: center; }
+  .theme-btn svg { width: 21px; height: 21px; stroke: var(--icon); }
+
+  /* Màn hình rộng (tablet / máy tính): nội dung vào khung giữa cho
+     khỏi dàn trải, lưới thêm cột, thanh tab khớp chiều rộng khung */
+  @media (min-width: 700px) {
+    .view { max-width: 860px; margin: 0 auto; }
+    #tabbar .tabs-in { max-width: 860px; }
+    .tiles { grid-template-columns: repeat(4, 1fr); }
+    .grid { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); }
+  }
+  @media (min-width: 1200px) {
+    .view { max-width: 1060px; margin: 0 auto; }
+    #tabbar .tabs-in { max-width: 1060px; }
+    .tiles { grid-template-columns: repeat(5, 1fr); }
+  }
 </style>
+<script>try { document.documentElement.setAttribute('data-theme', localStorage.getItem('ir-theme') || 'dark'); } catch (e) { document.documentElement.setAttribute('data-theme', 'dark'); }</script>
 </head>
 <body>
 
@@ -570,6 +616,7 @@ PAGE = r"""<!DOCTYPE html>
       <h1>IR REMOTE</h1>
       <div class="sub" style="margin:0">Dongle Ocrustar trên PC — chọn remote để điều khiển</div>
     </div>
+    <button id="theme-btn" class="theme-btn" title="Đổi giao diện sáng / tối"></button>
   </div>
 
   <div id="usb-bar" class="usb-bar"><span class="dot"></span><span id="usb-bar-text">Trạng thái: Đang kiểm tra thiết bị...</span></div>
@@ -653,6 +700,10 @@ PAGE = r"""<!DOCTYPE html>
 <div id="tab-settings" class="view hidden">
   <h1>Cài đặt chung</h1>
   <div class="sub">Thông tin và hướng dẫn cho ứng dụng IR Remote</div>
+  <div class="srow" id="theme-row">
+    <span class="grow">Chủ đề giao diện</span>
+    <b id="theme-state">Tối</b>
+  </div>
   <div id="settings-rows"></div>
 
   <div id="guide-box" class="card guide hidden">
@@ -687,9 +738,11 @@ PAGE = r"""<!DOCTYPE html>
 
 <!-- ===== Thanh tab dưới ===== -->
 <nav id="tabbar">
-  <button class="tab active" data-tab="ir"><span class="tic"></span><span>Điều khiển IR</span></button>
-  <button class="tab" data-tab="smart"><span class="tic"></span><span>Nhà thông minh</span></button>
-  <button class="tab" data-tab="settings"><span class="tic"></span><span>Cài đặt</span></button>
+  <div class="tabs-in">
+    <button class="tab active" data-tab="ir"><span class="tic"></span><span>Điều khiển IR</span></button>
+    <button class="tab" data-tab="smart"><span class="tic"></span><span>Nhà thông minh</span></button>
+    <button class="tab" data-tab="settings"><span class="tic"></span><span>Cài đặt</span></button>
+  </div>
 </nav>
 
 <div id="toast"></div>
@@ -725,7 +778,9 @@ const IC = {
   sliders: svgIcon('<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>'),
   help: svgIcon('<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/>'),
   mail: svgIcon('<rect x="2" y="4" width="20" height="16" rx="2"/><polyline points="22,6 12,13 2,6"/>'),
-  dot: svgIcon('<circle cx="12" cy="12" r="4"/>')
+  dot: svgIcon('<circle cx="12" cy="12" r="4"/>'),
+  sun: svgIcon('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'),
+  moon: svgIcon('<path d="M20 13.5A8.5 8.5 0 1 1 10.5 4 6.8 6.8 0 0 0 20 13.5z"/>')
 };
 function iconFor(name) {
   const n = ' ' + name.toLowerCase() + ' ';
@@ -1359,6 +1414,23 @@ async function pollUsb() {
   }
 }
 setInterval(pollUsb, 3000);
+
+// ---------- Chủ đề sáng / tối (lưu trên trình duyệt của từng máy) ----------
+function applyTheme(t) {
+  document.documentElement.setAttribute('data-theme', t);
+  try { localStorage.setItem('ir-theme', t); } catch (e) {}
+  const btn = document.getElementById('theme-btn');
+  if (btn) btn.innerHTML = t === 'light' ? IC.moon : IC.sun;
+  const st = document.getElementById('theme-state');
+  if (st) st.textContent = t === 'light' ? 'Sáng' : 'Tối';
+}
+function toggleTheme() {
+  applyTheme(document.documentElement.getAttribute('data-theme') === 'light'
+             ? 'dark' : 'light');
+}
+document.getElementById('theme-btn').addEventListener('click', toggleTheme);
+document.getElementById('theme-row').addEventListener('click', toggleTheme);
+applyTheme(document.documentElement.getAttribute('data-theme') || 'dark');
 
 (async () => { await refresh(); renderSettings(); showTab('ir'); pollUsb(); })();
 </script>

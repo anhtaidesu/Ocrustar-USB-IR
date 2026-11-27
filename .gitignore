@@ -8,3 +8,11 @@ dist/
 build/
 .DS_Store
 Thumbs.db
+# Dữ liệu cá nhân của web remote — không đưa lên repo công khai
+remotes.json
+remotes.json.tmp
+remotes.json.bad
+
+# Python
+__pycache__/
+*.pyc

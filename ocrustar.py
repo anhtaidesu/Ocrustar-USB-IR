@@ -587,7 +587,9 @@ class OcrustarDevice:
         for i, frame in enumerate(frames):
             hex_str = " ".join(f"{b:02X}" for b in frame)
             print(f"  [{i + 1}] {hex_str}")
-            self._write(frame)
+            if not self._write(frame):
+                print(f"  ✗ Ghi USB thất bại ở frame {i + 1}")
+                return False
             time.sleep(0.002)  # inter-frame delay
 
         time.sleep(0.05)
@@ -596,7 +598,11 @@ class OcrustarDevice:
             hex_str = " ".join(f"{b:02X}" for b in resp)
             print(f"  ← {hex_str}")
 
-        print("  ✓ Done")
+        if resp and resp[:4] == b"\xff\xff\xff\xff":
+            print("  ✓ Done")
+            return True
+        print("  ✗ Thiết bị không xác nhận (không thấy FF FF FF FF)")
+        return False
 
     def learn(self, timeout=15):
         """
@@ -738,11 +744,13 @@ examples:
                 print(",".join(str(v) for v in timings))
 
         if args.send_test:
-            dev.transmit(NEC_TEST_SIGNAL, args.freq, force_type)
+            if not dev.transmit(NEC_TEST_SIGNAL, args.freq, force_type):
+                sys.exit(2)
 
         if args.send_raw:
             timings = [int(x.strip()) for x in args.send_raw.split(",")]
-            dev.transmit(timings, args.freq, force_type)
+            if not dev.transmit(timings, args.freq, force_type):
+                sys.exit(2)
 
         if not any([args.learn, args.send_test, args.send_raw]):
             print("\nNo action specified. Use one of:")

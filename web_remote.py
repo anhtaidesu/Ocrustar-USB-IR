@@ -1,0 +1,1779 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+web_remote.py — Web remote cho dongle Ocrustar EKX5S-T cắm cố định trên PC.
+
+Giao diện theo cấu trúc app 3 tab:
+  - Điều khiển IR : trạng thái dongle + các Remote dạng ô vuông.
+  - Nhà thông minh : nhóm các Remote theo nhà/khu vực (Nhà chính, Phòng khách...).
+  - Cài đặt        : hướng dẫn sử dụng, thông tin ứng dụng...
+
+Chức năng chính:
+  - Tạo nhiều Remote và lưu lại; mỗi Remote thuộc một Nhà (hoặc chưa phân nhóm).
+  - Mỗi Remote gồm nhiều nút: thêm nút bằng cách HỌC lệnh từ remote thật,
+    đặt tên, đổi vị trí lên/xuống, xóa nút. Mở Remote -> bấm nút là phát lệnh.
+
+Cách hoạt động: chương trình dựng một web server nhỏ trên PC. Điện thoại
+cùng mạng Wi-Fi mở địa chỉ của PC là dùng được. Giao tiếp USB do driver
+ocrustar.py đảm nhiệm — file này chỉ gọi lại đúng các lệnh bạn đã chạy tay:
+    python ocrustar.py --learn
+    python ocrustar.py --send-raw "..." --freq 38000
+
+Yêu cầu:
+  - File này phải nằm CÙNG THƯ MỤC với ocrustar.py
+  - Đã ép WinUSB cho dongle bằng Zadig (045C:0132)
+  - pip install pyusb libusb-package
+
+Chạy:
+  python web_remote.py
+  -> mở địa chỉ nó in ra trên điện thoại, ví dụ http://192.168.1.10:8765
+
+Dữ liệu lưu trong remotes.json (cùng thư mục, tự tạo, tự chuyển đổi nếu là
+định dạng cũ). Chỉ dùng trong mạng nhà — đừng mở port này ra internet.
+"""
+import json
+import os
+import secrets
+import socket
+import subprocess
+import sys
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+PORT = 8765
+SERVER_PORT = PORT  # cổng thực tế đang chạy, main() sẽ cập nhật
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+DRIVER = os.path.join(SCRIPT_DIR, "ocrustar.py")
+DATA_FILE = os.path.join(SCRIPT_DIR, "remotes.json")
+USB_LOCK = threading.Lock()  # dongle chỉ phục vụ 1 lệnh tại 1 thời điểm
+
+LEARN_MARKER = "Captured signal (paste this into --send-raw):"
+
+
+# ---------------------------------------------------------------------------
+# Dữ liệu:
+# {"homes": ["Nhà chính", ...],
+#  "remotes": [{"name": ..., "home": "Nhà chính" | None,
+#               "buttons": [{"name","freq","timings"}]}]}
+# ---------------------------------------------------------------------------
+
+DATA_LOCK = threading.RLock()  # khóa mọi lần đọc/ghi remotes.json
+
+NAME_MAX = 60                       # độ dài tối đa của tên nhà / remote / nút
+FREQ_MIN, FREQ_MAX = 20000, 60000   # khoảng tần số sóng mang hợp lệ (Hz)
+TIMING_COUNT_MAX = 2000             # số giá trị timing tối đa trong 1 lệnh
+
+
+def _empty():
+    return {"homes": [], "remotes": [], "settings": {}}
+
+
+def valid_timings(ts):
+    """Chuỗi timing hợp lệ: các số nguyên µs cách nhau bằng dấu phẩy."""
+    if not isinstance(ts, str) or not ts:
+        return False
+    parts = ts.split(",")
+    if not (2 <= len(parts) <= TIMING_COUNT_MAX):
+        return False
+    for x in parts:
+        if not x.isdigit():
+            return False
+        if not (10 <= int(x) <= 500000):
+            return False
+    return True
+
+
+def valid_freq(f):
+    return isinstance(f, int) and not isinstance(f, bool) \
+        and FREQ_MIN <= f <= FREQ_MAX
+
+
+def _clean_button(b):
+    """Trả về nút đã chuẩn hóa, hoặc None nếu dữ liệu nút không hợp lệ."""
+    if not isinstance(b, dict):
+        return None
+    name = b.get("name")
+    if not isinstance(name, str) or not name.strip() or len(name) > NAME_MAX:
+        return None
+    if not valid_timings(b.get("timings")):
+        return None
+    freq = b.get("freq", 38000)
+    if not valid_freq(freq):
+        freq = 38000
+    return {"name": name, "freq": freq, "timings": b["timings"]}
+
+
+def _normalize(data):
+    """Chuẩn hóa + kiểm tra schema: bỏ các mục hỏng thay vì làm sập server."""
+    if not isinstance(data.get("homes"), list):
+        data["homes"] = []
+    data["homes"] = [h for h in data["homes"]
+                     if isinstance(h, str) and h.strip()
+                     and len(h) <= NAME_MAX]
+    if not isinstance(data.get("settings"), dict):
+        data["settings"] = {}
+    remotes = []
+    for r in data.get("remotes") or []:
+        if not isinstance(r, dict):
+            continue
+        name = r.get("name")
+        if not isinstance(name, str) or not name.strip() \
+                or len(name) > NAME_MAX:
+            continue
+        home = r.get("home")
+        if home not in data["homes"]:
+            home = None
+        buttons = []
+        for b in r.get("buttons") or []:
+            cb = _clean_button(b)
+            if cb:
+                buttons.append(cb)
+        remotes.append({"name": name, "home": home, "buttons": buttons})
+    data["remotes"] = remotes
+    return data
+
+
+def load_data():
+    with DATA_LOCK:
+        if not os.path.exists(DATA_FILE):
+            return _empty()
+        try:
+            with open(DATA_FILE, "r", encoding="utf-8") as f:
+                raw = json.load(f)
+        except (OSError, ValueError):
+            # File hỏng: giữ lại bản sao .bad để xem lại, chạy với dữ liệu trống
+            try:
+                os.replace(DATA_FILE, DATA_FILE + ".bad")
+            except OSError:
+                pass
+            return _empty()
+        if isinstance(raw, dict) and isinstance(raw.get("remotes"), list):
+            return _normalize(raw)
+        # Chuyển đổi định dạng cũ nhất: {"buttons": [{"device",...}]}
+        if isinstance(raw, dict) and isinstance(raw.get("buttons"), list):
+            data = _empty()
+            by_name = {}
+            for b in raw["buttons"]:
+                if not isinstance(b, dict):
+                    continue
+                dev = b.get("device") or "Remote"
+                if dev not in by_name:
+                    by_name[dev] = {"name": dev, "home": None, "buttons": []}
+                    data["remotes"].append(by_name[dev])
+                cb = _clean_button({"name": b.get("name") or "Nút",
+                                    "freq": b.get("freq", 38000),
+                                    "timings": b.get("timings", "")})
+                if cb:
+                    by_name[dev]["buttons"].append(cb)
+            data = _normalize(data)
+            save_data(data)
+            return data
+        return _empty()
+
+
+def save_data(data):
+    """Ghi nguyên tử: ghi vào file tạm rồi thay thế, tránh file nửa vời."""
+    with DATA_LOCK:
+        tmp = DATA_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+        os.replace(tmp, DATA_FILE)
+
+
+def find_remote(data, name):
+    for r in data["remotes"]:
+        if r["name"] == name:
+            return r
+    return None
+
+
+def find_button(remote, name):
+    for b in remote["buttons"]:
+        if b["name"] == name:
+            return b
+    return None
+
+
+# ---------------------------------------------------------------------------
+# Gọi driver ocrustar.py
+# ---------------------------------------------------------------------------
+
+def run_driver(args, timeout):
+    """Chạy ocrustar.py, trả về (ok, stdout)."""
+    if not os.path.exists(DRIVER):
+        return False, ("Không thấy ocrustar.py — hãy đặt web_remote.py "
+                       "cùng thư mục với ocrustar.py.")
+    try:
+        proc = subprocess.run(
+            [sys.executable, DRIVER] + args,
+            capture_output=True, text=True, errors="replace",
+            timeout=timeout, cwd=SCRIPT_DIR,
+        )
+    except subprocess.TimeoutExpired:
+        return False, "Quá thời gian chờ driver."
+    out = proc.stdout or ""
+    if proc.returncode != 0:
+        tail = "\n".join((out + "\n" + (proc.stderr or "")).splitlines()[-5:])
+        return False, "Driver báo lỗi:\n" + tail
+    return True, out
+
+
+def driver_learn():
+    """Học 1 nút. Trả về (ok, timings_str hoặc thông báo lỗi)."""
+    with USB_LOCK:
+        ok, out = run_driver(["--learn"], timeout=60)
+    if not ok:
+        return False, out
+    lines = out.splitlines()
+    for i, line in enumerate(lines):
+        if LEARN_MARKER in line:
+            for nxt in lines[i + 1:]:
+                nxt = nxt.strip()
+                if nxt:
+                    if valid_timings(nxt):
+                        return True, nxt
+                    break
+            break
+    return False, ("Không bắt được tín hiệu nào. Kiểm tra: remote chĩa thẳng "
+                   "vào dongle, bấm nút ngay khi bắt đầu học, pin remote còn tốt.")
+
+
+def driver_send(timings, freq):
+    """
+    Phát một lệnh IR. Chỉ báo thành công khi dongle trả xác nhận
+    FF FF FF FF sau khi phát (dòng "← ..." trong kết quả của driver) —
+    trước đây driver in "Done" vô điều kiện nên web báo "Đã phát" cả khi
+    ghi USB thất bại.
+    """
+    with USB_LOCK:
+        ok, out = run_driver(["--send-raw", timings, "--freq", str(freq)],
+                             timeout=30)
+    if not ok:
+        return False, out
+    ack = any("←" in ln and "FF FF FF FF" in ln for ln in out.splitlines())
+    if ack:
+        return True, "Đã phát — dongle đã xác nhận."
+    return False, ("Dongle không xác nhận đã phát (không thấy phản hồi "
+                   "FF FF FF FF). Kiểm tra dongle còn cắm, cáp chắc chắn "
+                   "rồi thử lại.")
+
+
+# ---------------------------------------------------------------------------
+# Kiểm tra trạng thái USB của dongle
+# ---------------------------------------------------------------------------
+
+USB_VID = 0x045C  # ELKSMART
+USB_PIDS = [0x02AA, 0x0132, 0x014A, 0x0134, 0x0195,
+            0x0184, 0x0130, 0x0189, 0x018F, 0x0131, 0x0133]
+
+
+def check_usb():
+    """
+    Kiểm tra dongle có đang cắm vào PC không. Chỉ liệt kê thiết bị USB,
+    không mở dongle nên không ảnh hưởng tới driver.
+    Trả về {"state": "connected" | "disconnected" | "error", "msg": ...}
+    """
+    try:
+        import usb.core
+    except ImportError:
+        return {"state": "error", "msg": "PC chưa cài pyusb"}
+    backend = None
+    try:
+        import libusb_package
+        backend = libusb_package.get_libusb1_backend()
+    except Exception:
+        backend = None
+    try:
+        devs = list(usb.core.find(find_all=True, idVendor=USB_VID,
+                                  backend=backend))
+    except Exception:
+        return {"state": "error", "msg": "Không kiểm tra được USB"}
+    for d in devs:
+        if d.idProduct in USB_PIDS:
+            return {"state": "connected",
+                    "msg": f"Đã kết nối dongle (PID {d.idProduct:04X})"}
+    if devs:
+        return {"state": "connected",
+                "msg": "Đã kết nối thiết bị ELKSMART",
+                "pid": f"{devs[0].idProduct:04X}"}
+    return {"state": "disconnected", "msg": "Chưa cắm dongle"}
+
+
+# ---------------------------------------------------------------------------
+# Cổng máy chủ web
+# ---------------------------------------------------------------------------
+
+def port_is_free(port):
+    """Thử bind thử một socket vào cổng — bind được nghĩa là cổng đang trống."""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        sock.bind(("0.0.0.0", port))
+        return True
+    except OSError:
+        return False
+    finally:
+        sock.close()
+
+
+def get_saved_port():
+    """Cổng đã lưu trong remotes.json (mục settings), mặc định 8765."""
+    try:
+        p = int(load_data().get("settings", {}).get("port") or PORT)
+    except (TypeError, ValueError):
+        return PORT
+    return p if 1024 <= p <= 65535 else PORT
+
+
+# ---------------------------------------------------------------------------
+# Giao diện web
+# ---------------------------------------------------------------------------
+
+PAGE = r"""<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>IR Remote</title>
+<style>
+  :root {
+    --bg1: #0d1020; --bg2: #181c36;
+    --card: rgba(255,255,255,.055); --card-border: rgba(255,255,255,.09);
+    --text: #f2f3fa; --muted: #9aa0c3;
+    --accent1: #6a5cff; --accent2: #00c2ff;
+    --ok: #2fd67a; --err: #ff6b6b;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: var(--text); min-height: 100vh; padding: 18px 16px 118px;
+    background:
+      radial-gradient(600px 300px at 85% -5%, rgba(0,194,255,.16), transparent 60%),
+      radial-gradient(700px 380px at -10% 0%, rgba(106,92,255,.22), transparent 60%),
+      linear-gradient(160deg, var(--bg2), var(--bg1) 55%);
+    background-attachment: fixed;
+  }
+  .view { animation: viewIn .28s ease both; }
+  @keyframes viewIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  .hidden { display: none !important; }
+
+  .logo { display: flex; align-items: center; gap: 12px; margin: 2px 0 4px; }
+  .logo .waves { width: 40px; height: 40px; flex: none; }
+  .waves .dot { fill: #ff5470; }
+  .waves .w { fill: none; stroke: var(--accent2); stroke-width: 2.4;
+              stroke-linecap: round; opacity: .25;
+              animation: wavePulse 2.2s ease-in-out infinite; }
+  .waves .w2 { animation-delay: .35s; } .waves .w3 { animation-delay: .7s; }
+  @keyframes wavePulse { 0%,100% { opacity: .2; } 50% { opacity: 1; } }
+  h1 { font-size: 21px; margin: 0; letter-spacing: .2px;
+       background: linear-gradient(90deg, #fff, #bcd7ff);
+       -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .sub { color: var(--muted); font-size: 13px; margin: 2px 0 16px; }
+  h2 { font-size: 15px; margin: 22px 0 10px; color: #dfe4ff; }
+
+  /* Thanh trạng thái thiết bị (to, dưới tiêu đề) */
+  .usb-bar { display: flex; align-items: center; gap: 10px;
+             border: 1px solid var(--card-border); border-radius: 16px;
+             background: var(--card); padding: 14px 16px; margin: 14px 0 18px;
+             font-size: 15px; backdrop-filter: blur(8px);
+             transition: border-color .3s, color .3s; }
+  .usb-bar .dot { width: 11px; height: 11px; border-radius: 50%;
+                  background: #8a8fa8; flex: none; transition: background .3s; }
+  .usb-bar.connected { border-color: rgba(47,214,122,.55); color: #b9f4d2; }
+  .usb-bar.connected .dot { background: var(--ok); animation: dotPulse 1.8s ease-out infinite; }
+  .usb-bar.disconnected { border-color: rgba(255,107,107,.6); color: #ffc4c4; }
+  .usb-bar.disconnected .dot { background: var(--err); animation: dotBlink 1s steps(2) infinite; }
+  @keyframes dotPulse { 0% { box-shadow: 0 0 0 0 rgba(47,214,122,.5); }
+                        100% { box-shadow: 0 0 0 8px rgba(47,214,122,0); } }
+  @keyframes dotBlink { 50% { opacity: .35; } }
+
+  /* Ô vuông thiết bị / remote */
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 11px; }
+  .tile { background: var(--card); border: 1px solid var(--card-border);
+          border-radius: 20px; padding: 14px 6px 11px; text-align: center;
+          cursor: pointer; backdrop-filter: blur(8px);
+          display: flex; flex-direction: column; align-items: center; gap: 5px;
+          transition: transform .09s ease, border-color .2s; }
+  .tile:active { transform: scale(.94); border-color: rgba(0,194,255,.5); }
+  .tile .ic svg { width: 30px; height: 30px; stroke: #a9c8ff; display: block; }
+  .tile .nm { font-size: 13.5px; line-height: 1.25; word-break: break-word; }
+  .tile .ct { font-size: 11.5px; color: var(--muted); }
+  .tile.add { border-style: dashed; justify-content: center; color: var(--muted);
+              min-height: 104px; }
+  .tile.add .plus { font-size: 30px; line-height: 1; color: var(--accent2); }
+  .chip { display: flex; align-items: center; gap: 8px; font-size: 13.5px;
+          color: var(--muted); margin: 0 0 12px; }
+  .chip b { color: var(--text); }
+
+  .card { background: var(--card); border: 1px solid var(--card-border);
+          border-radius: 18px; padding: 14px; margin-bottom: 10px;
+          backdrop-filter: blur(8px); }
+  .rcard { display: flex; align-items: center; gap: 10px; }
+  .ric { width: 46px; height: 46px; flex: none; border-radius: 14px;
+         display: flex; align-items: center; justify-content: center;
+         background: linear-gradient(135deg, rgba(106,92,255,.35), rgba(0,194,255,.25));
+         border: 1px solid var(--card-border); }
+  .ric svg { width: 24px; height: 24px; stroke: #cfe6ff; }
+  .rcard .grow { flex: 1; min-width: 0; }
+  .rname { font-size: 16px; font-weight: 600; white-space: nowrap;
+           overflow: hidden; text-overflow: ellipsis; }
+  .rcount { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+
+  button { font-size: 14.5px; border-radius: 12px; border: 1px solid var(--card-border);
+           background: rgba(255,255,255,.07); color: var(--text);
+           padding: 9px 13px; cursor: pointer; transition: transform .08s ease, background .15s; }
+  button:active { transform: scale(.95); background: rgba(255,255,255,.14); }
+  button:disabled { opacity: .35; }
+  .primary { background: linear-gradient(135deg, var(--accent1), var(--accent2));
+             border: none; color: #fff; font-weight: 600;
+             box-shadow: 0 6px 18px rgba(80,110,255,.35); }
+  .primary:disabled { background: rgba(255,255,255,.15); box-shadow: none; }
+  .danger { color: #ff9c9c; border-color: rgba(255,107,107,.35); }
+
+  /* Lưới nút điều khiển */
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 11px; }
+  .btn { position: relative; background: var(--card); border: 1px solid var(--card-border);
+         border-radius: 20px; padding: 16px 6px 12px; text-align: center; cursor: pointer;
+         backdrop-filter: blur(8px); overflow: hidden;
+         transition: transform .09s ease, box-shadow .2s ease, border-color .2s; }
+  .btn:active { transform: scale(.93); }
+  .btn .ic { display: flex; justify-content: center; margin-bottom: 7px; }
+  .btn .ic svg { width: 27px; height: 27px; stroke: #a9c8ff; transition: stroke .2s; }
+  .btn .lb { font-size: 13.5px; line-height: 1.25; word-break: break-word; }
+  .btn.sent { border-color: rgba(47,214,122,.8); animation: sentPulse .6s ease; }
+  .btn.sent .ic svg { stroke: var(--ok); }
+  @keyframes sentPulse {
+    0% { box-shadow: 0 0 0 0 rgba(47,214,122,.45); }
+    100% { box-shadow: 0 0 0 16px rgba(47,214,122,0); } }
+  .btn.errb { border-color: rgba(255,107,107,.8); animation: shake .3s ease; }
+  @keyframes shake { 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
+
+  /* Danh sách sửa nút */
+  .row { display: flex; align-items: center; gap: 6px; background: var(--card);
+         border: 1px solid var(--card-border); border-radius: 14px;
+         padding: 8px 10px; margin-bottom: 8px; backdrop-filter: blur(8px); }
+  .row .ic svg { width: 20px; height: 20px; stroke: #a9c8ff; display: block; }
+  .row .grow { flex: 1; font-size: 14.5px; word-break: break-word; }
+  .row button { padding: 7px 10px; font-size: 13.5px; }
+
+  /* Hàng menu cài đặt */
+  .srow { display: flex; align-items: center; gap: 10px; background: var(--card);
+          border: 1px solid var(--card-border); border-radius: 14px;
+          padding: 15px 14px; margin-bottom: 8px; cursor: pointer;
+          backdrop-filter: blur(8px); font-size: 15px; }
+  .srow:active { background: rgba(255,255,255,.1); }
+  .srow .grow { flex: 1; }
+  .srow .chev svg { width: 18px; height: 18px; stroke: var(--muted); display: block; }
+  .srow .chev { display: flex; transition: transform .25s ease; }
+  .srow.open .chev { transform: rotate(90deg); }
+  .spanel { animation: viewIn .25s ease both; }
+  .stiles { display: grid; grid-template-columns: 1fr 1fr; gap: 11px; margin-top: 14px; }
+  .stile { background: var(--card); border: 1px solid var(--card-border);
+           border-radius: 18px; padding: 18px 10px 14px; text-align: center;
+           cursor: pointer; backdrop-filter: blur(8px); }
+  .stile:active { transform: scale(.96); }
+  .stile .ic { display: flex; justify-content: center; margin-bottom: 8px; }
+  .stile .ic svg { width: 28px; height: 28px; stroke: #a9c8ff; }
+  .guide p, .guide li { font-size: 14px; line-height: 1.55; color: #d6daF2; }
+  .guide ol { margin: 6px 0; padding-left: 20px; }
+
+  label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+  input, select { width: 100%; font-size: 16px; padding: 11px;
+                  border: 1px solid var(--card-border); border-radius: 12px;
+                  background: rgba(255,255,255,.06); color: var(--text); outline: none; }
+  input:focus, select:focus { border-color: var(--accent2); }
+  select option { color: #111; }
+  .topbar { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .topbar .grow { flex: 1; }
+  .empty { color: var(--muted); font-size: 14px; padding: 6px 0; }
+
+  .learning { animation: learnPulse 1s ease-in-out infinite; }
+  @keyframes learnPulse {
+    0%,100% { box-shadow: 0 0 0 0 rgba(255,84,112,.5); }
+    50% { box-shadow: 0 0 0 12px rgba(255,84,112,0); } }
+
+  /* Thanh tab dưới */
+  #tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 60;
+            display: grid; grid-template-columns: 1fr 1fr 1fr;
+            background: rgba(15,18,36,.92); border-top: 1px solid var(--card-border);
+            backdrop-filter: blur(14px);
+            padding: 8px 6px calc(8px + env(safe-area-inset-bottom)); }
+  #tabbar .tab { background: none; border: none; border-radius: 0;
+                 display: flex; flex-direction: column; align-items: center; gap: 3px;
+                 color: var(--muted); font-size: 11.5px; padding: 4px 0; }
+  #tabbar .tab svg { width: 23px; height: 23px; stroke: var(--muted); transition: stroke .2s; }
+  #tabbar .tab.active { color: #fff; }
+  #tabbar .tab.active svg { stroke: var(--accent2); }
+  #tabbar .tab:active { transform: none; background: none; }
+
+  /* Huy hiệu USB nhỏ (hiện khi không ở tab Điều khiển IR) */
+  .usb-badge { position: fixed; top: 12px; right: 12px; z-index: 60;
+    display: flex; align-items: center; gap: 8px;
+    background: rgba(22,26,48,.92); border: 1px solid var(--card-border);
+    border-radius: 999px; padding: 7px 13px; font-size: 12.5px;
+    backdrop-filter: blur(10px); transition: border-color .3s, color .3s; }
+  .usb-badge .dot { width: 9px; height: 9px; border-radius: 50%;
+    background: #8a8fa8; flex: none; transition: background .3s; }
+  .usb-badge.connected { border-color: rgba(47,214,122,.55); color: #b9f4d2; }
+  .usb-badge.connected .dot { background: var(--ok); animation: dotPulse 1.8s ease-out infinite; }
+  .usb-badge.disconnected { border-color: rgba(255,107,107,.6); color: #ffc4c4; }
+  .usb-badge.disconnected .dot { background: var(--err); animation: dotBlink 1s steps(2) infinite; }
+
+  #toast { position: fixed; left: 50%; bottom: 96px; transform: translate(-50%, 80px);
+           max-width: 88vw; background: rgba(22,26,48,.94); color: var(--text);
+           border: 1px solid var(--card-border); border-radius: 999px;
+           padding: 11px 18px; font-size: 14px; text-align: center;
+           opacity: 0; transition: transform .3s ease, opacity .3s ease;
+           pointer-events: none; z-index: 70; backdrop-filter: blur(10px); }
+  #toast.show { transform: translate(-50%, 0); opacity: 1; }
+  #toast.ok { border-color: rgba(47,214,122,.6); }
+  #toast.err { border-color: rgba(255,107,107,.6); }
+</style>
+</head>
+<body>
+
+<div id="usb-badge" class="usb-badge hidden"><span class="dot"></span><span id="usb-text">Đang kiểm tra USB...</span></div>
+
+<!-- ===== TAB: Điều khiển IR ===== -->
+<div id="tab-ir" class="view">
+  <div class="logo">
+    <svg class="waves" viewBox="0 0 40 40">
+      <circle class="dot" cx="11" cy="29" r="3.2"/>
+      <path class="w w1" d="M17 22a8 8 0 0 1 0 10"/>
+      <path class="w w2" d="M22.5 18a14 14 0 0 1 0 18"/>
+      <path class="w w3" d="M28 14a20 20 0 0 1 0 26"/>
+    </svg>
+    <div>
+      <h1>IR REMOTE</h1>
+      <div class="sub" style="margin:0">Dongle Ocrustar trên PC — chọn remote để điều khiển</div>
+    </div>
+  </div>
+
+  <div id="usb-bar" class="usb-bar"><span class="dot"></span><span id="usb-bar-text">Trạng thái: Đang kiểm tra thiết bị...</span></div>
+
+  <div id="filter-chip" class="chip hidden">
+    <span>Đang xem thiết bị thuộc: <b id="filter-name"></b></span>
+    <button id="filter-clear">Xem tất cả</button>
+  </div>
+
+  <div id="tile-grid" class="tiles"></div>
+
+  <div id="add-panel" class="card hidden" style="margin-top:14px">
+    <label>Tên remote / thiết bị (ví dụ: TV, Điều hòa, Quạt trần)</label>
+    <input id="new-remote-name" placeholder="TV phòng khách">
+    <label>Thuộc nhà</label>
+    <select id="new-remote-home"></select>
+    <button class="primary" id="create-btn" style="width:100%; margin-top:12px">Tạo remote</button>
+    <div class="sub" style="margin:8px 0 0">Tạo xong sẽ vào màn hình sửa để học các nút cho remote này.</div>
+  </div>
+</div>
+
+<!-- ===== Màn hình dùng / sửa một Remote ===== -->
+<div id="view-remote" class="view hidden">
+  <div class="topbar">
+    <button id="back-btn">‹ Tất cả remote</button>
+    <div class="grow"></div>
+    <button id="mode-btn">Chỉnh sửa</button>
+  </div>
+  <h1 id="remote-title"></h1>
+  <div class="sub" id="remote-sub"></div>
+
+  <div id="use-mode">
+    <div class="grid" id="button-grid"></div>
+    <div class="empty hidden" id="use-empty">Remote này chưa có nút nào — bấm "Chỉnh sửa" để học nút.</div>
+  </div>
+
+  <div id="edit-mode" class="hidden">
+    <div id="edit-list"></div>
+    <h2>Học nút mới cho remote này</h2>
+    <div class="card">
+      <label>Tên nút (ví dụ: Nguồn, Tăng âm lượng, Kênh +, 26 độ)</label>
+      <input id="btn-name" placeholder="Nguồn">
+      <label>Tần số sóng mang</label>
+      <select id="btn-freq">
+        <option value="38000" selected>38 kHz (phổ biến nhất)</option>
+        <option value="36000">36 kHz</option>
+        <option value="40000">40 kHz</option>
+        <option value="56000">56 kHz</option>
+      </select>
+      <button class="primary" id="learn-btn" style="width:100%; margin-top:12px">Bắt đầu học</button>
+      <div class="sub" style="margin:8px 0 0">Sau khi bấm: chĩa remote thật vào dongle
+      (cách vài cm) và bấm nút cần học ngay — dongle chờ tối đa ~15 giây.
+      Học trùng tên nút cũ thì nút cũ được ghi đè bằng lệnh mới.</div>
+    </div>
+    <h2>Remote này</h2>
+    <div class="card">
+      <label>Thuộc nhà</label>
+      <select id="remote-home-select"></select>
+      <div style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap">
+        <button id="rename-remote-btn">Đổi tên remote</button>
+        <button class="danger" id="delete-remote-btn">Xóa remote này</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== TAB: Nhà thông minh ===== -->
+<div id="tab-smart" class="view hidden">
+  <h1>Nhà thông minh</h1>
+  <div class="sub">Nhóm các remote theo nhà / khu vực cho dễ quản lý</div>
+  <div id="home-list"></div>
+  <h2>Thêm nhà thông minh</h2>
+  <div class="card">
+    <label>Tên nhà (ví dụ: Nhà chính, Phòng trọ, Văn phòng)</label>
+    <input id="new-home-name" placeholder="Nhà chính">
+    <button class="primary" id="create-home-btn" style="width:100%; margin-top:12px">Thêm nhà</button>
+  </div>
+</div>
+
+<!-- ===== TAB: Cài đặt ===== -->
+<div id="tab-settings" class="view hidden">
+  <h1>Cài đặt chung</h1>
+  <div class="sub">Thông tin và hướng dẫn cho ứng dụng IR Remote</div>
+  <div id="settings-rows"></div>
+
+  <div id="guide-box" class="card guide hidden">
+    <p><b>Hướng dẫn sử dụng nhanh</b></p>
+    <ol>
+      <li>Cắm dongle Ocrustar vào PC, mở ứng dụng này — thanh Trạng thái ở tab Điều khiển IR báo xanh là đã nhận dongle.</li>
+      <li>Tạo remote: ở tab Điều khiển IR, bấm ô <b>+ Thêm</b>, đặt tên thiết bị (TV, Điều hòa...).</li>
+      <li>Học nút: trong màn hình sửa của remote, nhập tên nút rồi bấm <b>Bắt đầu học</b>, chĩa remote thật vào dongle và bấm nút cần học.</li>
+      <li>Điều khiển: mở remote, chạm vào nút là lệnh được phát qua dongle. Điện thoại và PC phải cùng mạng Wi-Fi.</li>
+      <li>Nhóm theo nhà: ở tab Nhà thông minh, tạo nhà rồi bấm <b>Thêm điều khiển</b> để đưa các remote đã học vào nhà đó. Mỗi remote chỉ thuộc một nhà — muốn chuyển nhà thì bỏ ra khỏi nhà cũ trước.</li>
+    </ol>
+    <p>Nếu trạng thái cứ báo đỏ: kiểm tra dongle đã cắm chặt chưa và đã ép driver WinUSB bằng Zadig cho "Smart IR Blaster" chưa.</p>
+  </div>
+
+  <div id="about-box" class="card guide hidden">
+    <p><b>Về ứng dụng này</b></p>
+    <p>IR Remote — điều khiển hồng ngoại qua dongle Ocrustar EKX5S-T cắm trên PC,
+    chạy driver mã nguồn mở Ocrustar-USB-IR. Dữ liệu remote lưu ngay trên PC
+    trong file remotes.json, không gửi đi đâu.</p>
+    <p>Trạng thái dongle hiện tại: <b id="about-usb">đang kiểm tra...</b></p>
+  </div>
+
+  <div class="stiles">
+    <div class="stile" id="support-tile">
+      <div class="ic"></div><div>Hỗ trợ</div>
+    </div>
+    <div class="stile" id="mail-tile">
+      <div class="ic"></div><div>Gửi mail</div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== Thanh tab dưới ===== -->
+<nav id="tabbar">
+  <button class="tab active" data-tab="ir"><span class="tic"></span><span>Điều khiển IR</span></button>
+  <button class="tab" data-tab="smart"><span class="tic"></span><span>Nhà thông minh</span></button>
+  <button class="tab" data-tab="settings"><span class="tic"></span><span>Cài đặt</span></button>
+</nav>
+
+<div id="toast"></div>
+
+<script>
+// ---------- Icon (SVG nét mảnh) ----------
+function svgIcon(paths) {
+  return '<svg viewBox="0 0 24 24" fill="none" stroke-width="2" ' +
+         'stroke-linecap="round" stroke-linejoin="round">' + paths + '</svg>';
+}
+const IC = {
+  power: svgIcon('<path d="M18.36 6.64a9 9 0 1 1-12.72 0"/><line x1="12" y1="2" x2="12" y2="12"/>'),
+  vol: svgIcon('<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.6 5.4a9 9 0 0 1 0 13.2"/>'),
+  volMute: svgIcon('<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>'),
+  plus: svgIcon('<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>'),
+  minus: svgIcon('<line x1="5" y1="12" x2="19" y2="12"/>'),
+  up: svgIcon('<polyline points="18 15 12 9 6 15"/>'),
+  down: svgIcon('<polyline points="6 9 12 15 18 9"/>'),
+  left: svgIcon('<polyline points="15 18 9 12 15 6"/>'),
+  right: svgIcon('<polyline points="9 18 15 12 9 6"/>'),
+  thermo: svgIcon('<path d="M14 14.76V5a2 2 0 1 0-4 0v9.76a4.5 4.5 0 1 0 4 0z"/>'),
+  snow: svgIcon('<line x1="12" y1="2" x2="12" y2="22"/><line x1="3.3" y1="7" x2="20.7" y2="17"/><line x1="20.7" y1="7" x2="3.3" y2="17"/>'),
+  wind: svgIcon('<path d="M9.59 4.59A2 2 0 1 1 11 8H2"/><path d="M17.73 7.73A2.5 2.5 0 1 1 19.5 12H2"/><path d="M12.59 19.41A2 2 0 1 0 14 16H2"/>'),
+  bulb: svgIcon('<path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.3h6c0-1 .4-1.8 1-2.3A7 7 0 0 0 12 2z"/>'),
+  tv: svgIcon('<rect x="2" y="4" width="20" height="13" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/>'),
+  play: svgIcon('<polygon points="6 3 20 12 6 21 6 3"/>'),
+  pause: svgIcon('<line x1="9" y1="4" x2="9" y2="20"/><line x1="15" y1="4" x2="15" y2="20"/>'),
+  menu: svgIcon('<line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>'),
+  home: svgIcon('<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.8V21h14V9.8"/>'),
+  back: svgIcon('<polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/>'),
+  check: svgIcon('<polyline points="20 6 9 17 4 12"/>'),
+  remote: svgIcon('<rect x="7" y="2" width="10" height="20" rx="3"/><circle cx="12" cy="8" r="1.4"/><line x1="10" y1="14" x2="14" y2="14"/><line x1="10" y1="17.5" x2="14" y2="17.5"/>'),
+  sliders: svgIcon('<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>'),
+  help: svgIcon('<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/>'),
+  mail: svgIcon('<rect x="2" y="4" width="20" height="16" rx="2"/><polyline points="22,6 12,13 2,6"/>'),
+  dot: svgIcon('<circle cx="12" cy="12" r="4"/>')
+};
+function iconFor(name) {
+  const n = ' ' + name.toLowerCase() + ' ';
+  if (/nguồn|power|on\/off/.test(n)) return IC.power;
+  if (/mute|câm|tắt tiếng/.test(n)) return IC.volMute;
+  if (/âm lượng|volume| vol |tiếng/.test(n)) return IC.vol;
+  if (/nhiệt|temp|độ/.test(n)) return IC.thermo;
+  if (/lạnh|cool|tuyết/.test(n)) return IC.snow;
+  if (/quạt|fan|gió/.test(n)) return IC.wind;
+  if (/đèn|light|sáng/.test(n)) return IC.bulb;
+  if (/kênh|channel/.test(n)) return IC.tv;
+  if (/phát|play|chạy/.test(n)) return IC.play;
+  if (/pause|tạm dừng|dừng/.test(n)) return IC.pause;
+  if (/menu/.test(n)) return IC.menu;
+  if (/home|trang chủ/.test(n)) return IC.home;
+  if (/back|quay lại|trở lại|thoát|exit/.test(n)) return IC.back;
+  if (/^ ok |chọn|enter/.test(n)) return IC.check;
+  if (/\+|tăng/.test(n)) return IC.plus;
+  if (/-|giảm/.test(n)) return IC.minus;
+  if (/lên|up/.test(n)) return IC.up;
+  if (/xuống|down/.test(n)) return IC.down;
+  if (/trái|left/.test(n)) return IC.left;
+  if (/phải|right/.test(n)) return IC.right;
+  return IC.dot;
+}
+function remoteIconFor(name) {
+  const n = name.toLowerCase();
+  if (/điều hòa|ac|máy lạnh/.test(n)) return IC.snow;
+  if (/quạt|fan/.test(n)) return IC.wind;
+  if (/đèn|light/.test(n)) return IC.bulb;
+  if (/tv|tivi|màn hình/.test(n)) return IC.tv;
+  return IC.remote;
+}
+
+// ---------- Trạng thái & API ----------
+let state = {homes: [], remotes: []};
+let currentTab = 'ir';
+let current = null;      // remote đang mở
+let editing = false;
+let filterHome = undefined;  // undefined = xem tất cả; null = chưa phân nhóm; "tên nhà"
+let toastTimer = null;
+
+function toast(msg, kind, sticky) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'show ' + (kind || '');
+  clearTimeout(toastTimer);
+  if (!sticky) toastTimer = setTimeout(() => { t.className = ''; }, 2600);
+}
+async function api(path, body) {
+  const r = await fetch(path, {method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(body || {})});
+  return r.json();
+}
+async function refresh() {
+  const r = await fetch('/api/state');
+  state = await r.json();
+}
+function getRemote(name) { return state.remotes.find(r => r.name === name); }
+function restartAnim(el) { el.classList.remove('view'); void el.offsetWidth; el.classList.add('view'); }
+
+// ---------- Điều hướng tab ----------
+const VIEWS = {ir: 'tab-ir', smart: 'tab-smart', settings: 'tab-settings'};
+function showTab(tab) {
+  currentTab = tab; current = null;
+  Object.values(VIEWS).forEach(id => document.getElementById(id).classList.add('hidden'));
+  document.getElementById('view-remote').classList.add('hidden');
+  const v = document.getElementById(VIEWS[tab]);
+  v.classList.remove('hidden'); restartAnim(v);
+  document.querySelectorAll('#tabbar .tab').forEach(b =>
+    b.classList.toggle('active', b.dataset.tab === tab));
+  document.getElementById('usb-badge').classList.toggle('hidden', tab === 'ir');
+  if (tab === 'ir') renderTiles();
+  if (tab === 'smart') renderHomes();
+  if (tab === 'settings') fillSettingsDynamic();
+}
+document.querySelectorAll('#tabbar .tab').forEach(b => {
+  b.querySelector('.tic').innerHTML =
+    b.dataset.tab === 'ir' ? IC.remote : b.dataset.tab === 'smart' ? IC.home : IC.sliders;
+  b.addEventListener('click', () => showTab(b.dataset.tab));
+});
+
+// ---------- TAB Điều khiển IR: ô vuông thiết bị ----------
+function renderTiles() {
+  const grid = document.getElementById('tile-grid');
+  grid.innerHTML = '';
+  const chip = document.getElementById('filter-chip');
+  if (filterHome === undefined) chip.classList.add('hidden');
+  else {
+    chip.classList.remove('hidden');
+    document.getElementById('filter-name').textContent =
+      filterHome === null ? 'Chưa phân nhóm' : filterHome;
+  }
+  const list = state.remotes.filter(r =>
+    filterHome === undefined || (r.home || null) === filterHome);
+  if (!list.length && filterHome === undefined) {
+    const d = document.createElement('div');
+    d.className = 'empty'; d.style.gridColumn = '1 / -1';
+    d.textContent = 'Chưa có remote nào — bấm ô + Thêm để tạo remote đầu tiên.';
+    grid.appendChild(d);
+  }
+  if (!list.length && filterHome !== undefined) {
+    const d = document.createElement('div');
+    d.className = 'empty'; d.style.gridColumn = '1 / -1';
+    d.textContent = 'Nhóm này chưa có remote nào.';
+    grid.appendChild(d);
+  }
+  list.forEach(rm => {
+    const t = document.createElement('div');
+    t.className = 'tile';
+    const ic = document.createElement('div');
+    ic.className = 'ic'; ic.innerHTML = remoteIconFor(rm.name);
+    const nm = document.createElement('div');
+    nm.className = 'nm'; nm.textContent = rm.name;
+    const ct = document.createElement('div');
+    ct.className = 'ct'; ct.textContent = rm.buttons.length + ' nút';
+    t.appendChild(ic); t.appendChild(nm); t.appendChild(ct);
+    t.addEventListener('click', () => showRemote(rm.name, false));
+    grid.appendChild(t);
+  });
+  const add = document.createElement('div');
+  add.className = 'tile add';
+  add.innerHTML = '<div class="plus">+</div><div class="nm">Thêm</div>';
+  add.addEventListener('click', () => {
+    const p = document.getElementById('add-panel');
+    p.classList.toggle('hidden');
+    if (!p.classList.contains('hidden')) {
+      fillHomeSelect(document.getElementById('new-remote-home'),
+                     filterHome ? filterHome : '');
+      document.getElementById('new-remote-name').focus();
+      p.scrollIntoView({behavior: 'smooth', block: 'center'});
+    }
+  });
+  grid.appendChild(add);
+}
+document.getElementById('filter-clear').addEventListener('click', () => {
+  filterHome = undefined; renderTiles();
+});
+function fillHomeSelect(sel, selected) {
+  sel.innerHTML = '';
+  const o0 = document.createElement('option');
+  o0.value = ''; o0.textContent = 'Chưa phân nhóm';
+  sel.appendChild(o0);
+  state.homes.forEach(h => {
+    const o = document.createElement('option');
+    o.value = h; o.textContent = h; sel.appendChild(o);
+  });
+  sel.value = selected || '';
+}
+document.getElementById('create-btn').addEventListener('click', async () => {
+  const name = document.getElementById('new-remote-name').value.trim();
+  const home = document.getElementById('new-remote-home').value || null;
+  if (!name) { toast('Nhập tên remote trước đã.', 'err'); return; }
+  const res = await api('/api/create_remote', {name, home});
+  toast(res.msg, res.ok ? 'ok' : 'err');
+  if (res.ok) {
+    document.getElementById('new-remote-name').value = '';
+    document.getElementById('add-panel').classList.add('hidden');
+    await refresh(); showRemote(name, true);
+  }
+});
+
+// ---------- Màn hình một Remote ----------
+function showRemote(name, edit) {
+  current = name; editing = edit;
+  Object.values(VIEWS).forEach(id => document.getElementById(id).classList.add('hidden'));
+  const v = document.getElementById('view-remote');
+  v.classList.remove('hidden'); restartAnim(v);
+  document.getElementById('usb-badge').classList.remove('hidden');
+  renderRemote();
+}
+function renderRemote() {
+  const rm = getRemote(current);
+  if (!rm) { showTab('ir'); return; }
+  document.getElementById('remote-title').textContent = rm.name;
+  document.getElementById('remote-sub').textContent =
+    rm.buttons.length + ' nút' + (rm.home ? ' — thuộc ' + rm.home : '') +
+    (editing ? ' — đang chỉnh sửa' : ' — chạm vào nút để phát lệnh');
+  document.getElementById('mode-btn').textContent = editing ? 'Xong — dùng remote' : 'Chỉnh sửa';
+  document.getElementById('use-mode').classList.toggle('hidden', editing);
+  document.getElementById('edit-mode').classList.toggle('hidden', !editing);
+
+  const grid = document.getElementById('button-grid');
+  grid.innerHTML = '';
+  document.getElementById('use-empty').classList.toggle('hidden', rm.buttons.length > 0);
+  rm.buttons.forEach(b => {
+    const el = document.createElement('div');
+    el.className = 'btn';
+    const ic = document.createElement('div');
+    ic.className = 'ic'; ic.innerHTML = iconFor(b.name);
+    const lb = document.createElement('div');
+    lb.className = 'lb'; lb.textContent = b.name;
+    el.appendChild(ic); el.appendChild(lb);
+    el.addEventListener('click', async () => {
+      el.classList.remove('sent', 'errb');
+      const res = await api('/api/send', {remote: current, name: b.name});
+      if (res.ok) { el.classList.add('sent'); toast('Đã phát: ' + b.name, 'ok'); }
+      else { el.classList.add('errb'); toast(res.msg, 'err'); }
+      setTimeout(() => el.classList.remove('sent', 'errb'), 700);
+    });
+    grid.appendChild(el);
+  });
+
+  const list = document.getElementById('edit-list');
+  list.innerHTML = '';
+  if (!rm.buttons.length) {
+    list.innerHTML = '<div class="empty">Chưa có nút nào — học nút ở form bên dưới.</div>';
+  }
+  rm.buttons.forEach((b, i) => {
+    const row = document.createElement('div'); row.className = 'row';
+    const ic = document.createElement('div');
+    ic.className = 'ic'; ic.innerHTML = iconFor(b.name);
+    const label = document.createElement('div');
+    label.className = 'grow'; label.textContent = b.name;
+    row.appendChild(ic); row.appendChild(label);
+    const up = document.createElement('button'); up.textContent = '↑';
+    up.disabled = i === 0;
+    up.addEventListener('click', async () => {
+      await api('/api/move', {remote: current, name: b.name, dir: -1});
+      await refresh(); renderRemote();
+    });
+    const down = document.createElement('button'); down.textContent = '↓';
+    down.disabled = i === rm.buttons.length - 1;
+    down.addEventListener('click', async () => {
+      await api('/api/move', {remote: current, name: b.name, dir: 1});
+      await refresh(); renderRemote();
+    });
+    const ren = document.createElement('button'); ren.textContent = 'Đổi tên';
+    ren.addEventListener('click', async () => {
+      const nn = prompt('Tên mới cho nút:', b.name);
+      if (!nn || !nn.trim() || nn.trim() === b.name) return;
+      const res = await api('/api/rename_button',
+        {remote: current, name: b.name, new_name: nn.trim()});
+      toast(res.msg, res.ok ? 'ok' : 'err');
+      await refresh(); renderRemote();
+    });
+    const del = document.createElement('button');
+    del.className = 'danger'; del.textContent = 'Xóa';
+    del.addEventListener('click', async () => {
+      if (!confirm('Xóa nút "' + b.name + '"?')) return;
+      const res = await api('/api/delete_button', {remote: current, name: b.name});
+      toast(res.msg, res.ok ? 'ok' : 'err');
+      await refresh(); renderRemote();
+    });
+    row.appendChild(up); row.appendChild(down);
+    row.appendChild(ren); row.appendChild(del);
+    list.appendChild(row);
+  });
+
+  const hsel = document.getElementById('remote-home-select');
+  fillHomeSelect(hsel, rm.home || '');
+  hsel.onchange = async () => {
+    const res = await api('/api/set_home',
+      {remote: current, home: hsel.value || null});
+    toast(res.msg, res.ok ? 'ok' : 'err');
+    await refresh(); renderRemote();
+  };
+}
+document.getElementById('back-btn').addEventListener('click', async () => {
+  await refresh(); showTab('ir');
+});
+document.getElementById('mode-btn').addEventListener('click', () => {
+  editing = !editing; renderRemote();
+});
+document.getElementById('learn-btn').addEventListener('click', async () => {
+  const name = document.getElementById('btn-name').value.trim();
+  const freq = parseInt(document.getElementById('btn-freq').value, 10);
+  if (!name) { toast('Nhập tên nút trước đã.', 'err'); return; }
+  const btn = document.getElementById('learn-btn');
+  btn.disabled = true; btn.classList.add('learning');
+  btn.textContent = 'Đang chờ tín hiệu...';
+  toast('Chĩa remote vào dongle và bấm nút "' + name + '" NGAY bây giờ!', '', true);
+  const res = await api('/api/learn', {remote: current, name, freq});
+  btn.disabled = false; btn.classList.remove('learning');
+  btn.textContent = 'Bắt đầu học';
+  toast(res.msg, res.ok ? 'ok' : 'err');
+  if (res.ok) { document.getElementById('btn-name').value = ''; await refresh(); renderRemote(); }
+});
+document.getElementById('rename-remote-btn').addEventListener('click', async () => {
+  const nn = prompt('Tên mới cho remote:', current);
+  if (!nn || !nn.trim() || nn.trim() === current) return;
+  const res = await api('/api/rename_remote', {name: current, new_name: nn.trim()});
+  toast(res.msg, res.ok ? 'ok' : 'err');
+  if (res.ok) { current = nn.trim(); await refresh(); renderRemote(); }
+});
+document.getElementById('delete-remote-btn').addEventListener('click', async () => {
+  if (!confirm('Xóa hẳn remote "' + current + '" và mọi nút trong đó?')) return;
+  const res = await api('/api/delete_remote', {name: current});
+  await refresh(); showTab('ir');
+  toast(res.msg, res.ok ? 'ok' : 'err');
+});
+
+// ---------- TAB Nhà thông minh ----------
+let pickerHome = null;  // nhà đang mở bảng "Thêm điều khiển"
+
+function homeCard(name, count, deletable) {
+  const card = document.createElement('div');
+  card.className = 'card rcard';
+  const ic = document.createElement('div');
+  ic.className = 'ric'; ic.innerHTML = IC.home;
+  const grow = document.createElement('div'); grow.className = 'grow';
+  const nm = document.createElement('div');
+  nm.className = 'rname'; nm.textContent = name;
+  const ct = document.createElement('div');
+  ct.className = 'rcount'; ct.textContent = count + ' remote / thiết bị';
+  grow.appendChild(nm); grow.appendChild(ct);
+  card.appendChild(ic); card.appendChild(grow);
+  const view = document.createElement('button');
+  view.className = 'primary'; view.textContent = 'Xem';
+  view.addEventListener('click', () => {
+    filterHome = deletable ? name : null;
+    showTab('ir');
+  });
+  card.appendChild(view);
+  if (deletable) {
+    const add = document.createElement('button');
+    add.textContent = pickerHome === name ? 'Đóng' : 'Thêm điều khiển';
+    add.addEventListener('click', () => {
+      pickerHome = (pickerHome === name) ? null : name;
+      renderHomes();
+      if (pickerHome) {
+        const pk = document.getElementById('picker');
+        if (pk) pk.scrollIntoView({behavior: 'smooth', block: 'nearest'});
+      }
+    });
+    card.appendChild(add);
+    const del = document.createElement('button');
+    del.className = 'danger'; del.textContent = 'Xóa';
+    del.addEventListener('click', async () => {
+      if (!confirm('Xóa nhà "' + name + '"? Các remote trong nhà này sẽ thành "Chưa phân nhóm", không bị xóa.')) return;
+      const res = await api('/api/delete_home', {name});
+      toast(res.msg, res.ok ? 'ok' : 'err');
+      if (pickerHome === name) pickerHome = null;
+      await refresh(); renderHomes();
+    });
+    card.appendChild(del);
+  }
+  return card;
+}
+
+function renderPicker() {
+  const panel = document.createElement('div');
+  panel.className = 'card'; panel.id = 'picker';
+  const title = document.createElement('div');
+  title.style.cssText = 'font-weight:600; font-size:15.5px; margin-bottom:2px';
+  title.textContent = 'Thêm điều khiển vào "' + pickerHome + '"';
+  panel.appendChild(title);
+  const note = document.createElement('div');
+  note.className = 'sub'; note.style.margin = '0 0 10px';
+  note.textContent = 'Chọn trong các điều khiển đã học. Mỗi điều khiển chỉ thuộc một nhà — đã ở nhà khác thì phải bỏ ra khỏi nhà đó trước.';
+  panel.appendChild(note);
+  if (!state.remotes.length) {
+    const d = document.createElement('div');
+    d.className = 'empty';
+    d.textContent = 'Chưa có điều khiển nào — tạo và học remote ở tab Điều khiển IR trước.';
+    panel.appendChild(d);
+    return panel;
+  }
+  state.remotes.forEach(rm => {
+    const row = document.createElement('div'); row.className = 'row';
+    const ic = document.createElement('div');
+    ic.className = 'ic'; ic.innerHTML = remoteIconFor(rm.name);
+    const label = document.createElement('div');
+    label.className = 'grow'; label.textContent = rm.name;
+    row.appendChild(ic); row.appendChild(label);
+    const mine = (rm.home || null) === pickerHome;
+    if (mine) {
+      const badge = document.createElement('span');
+      badge.style.cssText = 'color:var(--ok); font-size:13px; white-space:nowrap';
+      badge.textContent = 'Đang ở nhà này';
+      const out = document.createElement('button');
+      out.textContent = 'Bỏ ra';
+      out.addEventListener('click', async () => {
+        const res = await api('/api/set_home', {remote: rm.name, home: null});
+        toast(res.msg, res.ok ? 'ok' : 'err');
+        await refresh(); renderHomes();
+      });
+      row.appendChild(badge); row.appendChild(out);
+    } else if (!rm.home) {
+      const into = document.createElement('button');
+      into.className = 'primary'; into.textContent = 'Thêm vào';
+      into.addEventListener('click', async () => {
+        const res = await api('/api/set_home', {remote: rm.name, home: pickerHome});
+        toast(res.msg, res.ok ? 'ok' : 'err');
+        await refresh(); renderHomes();
+      });
+      row.appendChild(into);
+    } else {
+      const tag = document.createElement('span');
+      tag.style.cssText = 'color:var(--muted); font-size:13px; white-space:nowrap';
+      tag.textContent = 'Đã thuộc "' + rm.home + '"';
+      row.appendChild(tag);
+    }
+    panel.appendChild(row);
+  });
+  return panel;
+}
+
+function renderHomes() {
+  const list = document.getElementById('home-list');
+  list.innerHTML = '';
+  if (pickerHome && !state.homes.includes(pickerHome)) pickerHome = null;
+  if (!state.homes.length) {
+    list.innerHTML = '<div class="empty">Chưa có nhà nào — thêm nhà đầu tiên ở form bên dưới.</div>';
+  }
+  state.homes.forEach(h => {
+    const count = state.remotes.filter(r => (r.home || null) === h).length;
+    list.appendChild(homeCard(h, count, true));
+    if (pickerHome === h) list.appendChild(renderPicker());
+  });
+  const loose = state.remotes.filter(r => !r.home).length;
+  if (loose) list.appendChild(homeCard('Chưa phân nhóm', loose, false));
+}
+document.getElementById('create-home-btn').addEventListener('click', async () => {
+  const name = document.getElementById('new-home-name').value.trim();
+  if (!name) { toast('Nhập tên nhà trước đã.', 'err'); return; }
+  const res = await api('/api/create_home', {name});
+  toast(res.msg, res.ok ? 'ok' : 'err');
+  if (res.ok) {
+    document.getElementById('new-home-name').value = '';
+    pickerHome = name;  // vừa tạo nhà xong thì mở luôn bảng thêm điều khiển
+    await refresh(); renderHomes();
+    const pk = document.getElementById('picker');
+    if (pk) pk.scrollIntoView({behavior: 'smooth', block: 'nearest'});
+  }
+});
+
+// ---------- TAB Cài đặt (các hàng sổ xuống kiểu accordion) ----------
+const SETTING_ROWS = [
+  {label: 'Ngôn ngữ - Language', act: 'lang'},
+  {label: 'Câu hỏi', act: 'faq'},
+  {label: 'Hướng dẫn sử dụng', act: 'guide'},
+  {label: 'Cài đặt nâng cao', act: 'advanced'},
+  {label: 'Cài đặt quyền riêng tư', act: 'privacy'},
+  {label: 'Về ứng dụng này', act: 'about'}
+];
+const PANEL_HTML = {
+  lang: '<p><b>Tiếng Việt</b> — đang sử dụng</p>' +
+        '<p style="color:var(--muted)">English — sẽ bổ sung khi đóng gói app Windows.</p>',
+  faq: '<p><b>Dongle không được phát hiện (trạng thái đỏ)?</b><br>' +
+       'Cắm chặt dongle vào PC, kiểm tra đã ép WinUSB bằng Zadig cho "Smart IR Blaster" (045C:0132) chưa, đợi vài giây để trạng thái tự cập nhật.</p>' +
+       '<p><b>Học lệnh mà dongle không bắt được?</b><br>' +
+       'Chĩa remote thật thẳng vào mặt dongle, cách vài cm, bấm nút ngay khi bắt đầu học; tránh ánh nắng/đèn mạnh chiếu trực tiếp và kiểm tra pin remote.</p>' +
+       '<p><b>Điện thoại mở không được trang điều khiển?</b><br>' +
+       'Điện thoại và PC phải cùng một mạng Wi-Fi. Nếu Windows Firewall có hỏi, chọn cho phép Python trên mạng Private.</p>' +
+       '<p><b>Phát lệnh mà thiết bị không phản hồi?</b><br>' +
+       'Thử học lại nút đó và đặt dongle hướng thẳng về thiết bị, không bị che khuất. Một số thiết bị dùng sóng mang 56 kHz — chọn lại tần số lúc học.</p>' +
+       '<p><b>Dữ liệu của tôi lưu ở đâu?</b><br>' +
+       'Ngay trên PC, trong file remotes.json cạnh chương trình. Không tài khoản, không gửi đi đâu.</p>',
+  advanced: '<p>Cổng máy chủ hiện tại: <b id="adv-port"></b></p>' +
+            '<label>Đổi sang cổng khác (1024 – 65535)</label>' +
+            '<div style="display:flex; gap:8px">' +
+            '<input id="new-port" type="number" min="1024" max="65535" style="flex:1">' +
+            '<button id="save-port-btn" style="white-space:nowrap">Kiểm tra &amp; lưu</button></div>' +
+            '<div id="adv-port-msg" style="margin-top:8px; font-size:13.5px"></div>' +
+            '<p style="margin-top:14px">Địa chỉ đang mở: <b id="adv-host"></b></p>' +
+            '<p>Trạng thái dongle: <b id="adv-usb">đang kiểm tra...</b></p>' +
+            '<p>Dữ liệu đã lưu: <b id="adv-count"></b></p>' +
+            '<button id="adv-recheck">Kiểm tra lại trạng thái dongle</button>' +
+            '<div style="margin-top:16px; border-top:1px solid var(--card-border); padding-top:12px">' +
+            '<p>Bảo vệ truy cập: <b id="prot-status"></b></p>' +
+            '<p style="color:var(--muted); font-size:13.5px">Khi bật, mở trang điều khiển ' +
+            'phải có token. Nên bật nếu mạng Wi-Fi nhà có người ngoài dùng chung.</p>' +
+            '<div id="prot-info" style="font-size:13.5px; word-break:break-all"></div>' +
+            '<div style="display:flex; gap:8px; margin-top:8px">' +
+            '<button id="prot-enable">Bật bảo vệ</button>' +
+            '<button id="prot-disable" class="danger">Tắt bảo vệ</button></div></div>',
+  privacy: '<p>Ứng dụng chạy hoàn toàn trên PC của bạn, trong mạng nhà của bạn: ' +
+           'không cần tài khoản, không kết nối máy chủ bên ngoài, dữ liệu remote ' +
+           'chỉ lưu trong file remotes.json trên PC.</p>' +
+           '<p>Trang điều khiển không có mật khẩu — chỉ dùng trong mạng Wi-Fi nhà bạn, ' +
+           'đừng mở cổng của ứng dụng ra internet.</p>'
+};
+const settingPanels = {};  // act -> {row, panel}
+
+function closePanels() {
+  Object.values(settingPanels).forEach(({row, panel}) => {
+    panel.classList.add('hidden');
+    row.classList.remove('open');
+  });
+}
+function openPanel(act) {
+  const item = settingPanels[act];
+  if (!item) return;
+  const willOpen = item.panel.classList.contains('hidden');
+  closePanels();
+  if (willOpen) {
+    item.panel.classList.remove('hidden');
+    item.row.classList.add('open');
+  }
+}
+function fillSettingsDynamic() {
+  const host = document.getElementById('adv-host');
+  if (host) host.textContent = location.host;
+  const curPort = location.port || '8765';
+  const ap = document.getElementById('adv-port');
+  if (ap) ap.textContent = curPort;
+  const np = document.getElementById('new-port');
+  if (np && !np.value) np.value = curPort;
+  const cnt = document.getElementById('adv-count');
+  if (cnt) {
+    const nb = state.remotes.reduce((s, r) => s + r.buttons.length, 0);
+    cnt.textContent = state.remotes.length + ' remote, ' + nb + ' nút, ' +
+                      state.homes.length + ' nhà';
+  }
+  const ps = document.getElementById('prot-status');
+  if (ps) {
+    const tok = (state.settings && state.settings.token) || '';
+    ps.textContent = tok ? 'Đang bật' : 'Đang tắt';
+    const info = document.getElementById('prot-info');
+    if (info) {
+      if (tok) {
+        let link = 'http://' + location.host + '/?t=' + tok;
+        info.innerHTML = 'Link mở trên điện thoại: <b>' + link + '</b>' +
+          ((location.hostname === '127.0.0.1' || location.hostname === 'localhost')
+            ? '<br><span style="color:var(--muted)">Trong link đang là ' +
+              '127.0.0.1 — thay bằng địa chỉ IP của PC trong mạng nhà khi mở trên điện thoại.</span>'
+            : '');
+      } else info.innerHTML = '';
+    }
+  }
+}
+function renderSettings() {
+  const box = document.getElementById('settings-rows');
+  box.innerHTML = '';
+  SETTING_ROWS.forEach(r => {
+    const row = document.createElement('div');
+    row.className = 'srow';
+    const g = document.createElement('div');
+    g.className = 'grow'; g.textContent = r.label;
+    const ch = document.createElement('div');
+    ch.className = 'chev'; ch.innerHTML = IC.right;
+    row.appendChild(g); row.appendChild(ch);
+    let panel;
+    if (r.act === 'guide') panel = document.getElementById('guide-box');
+    else if (r.act === 'about') panel = document.getElementById('about-box');
+    else {
+      panel = document.createElement('div');
+      panel.innerHTML = PANEL_HTML[r.act] || '';
+    }
+    panel.classList.add('card', 'guide', 'spanel', 'hidden');
+    settingPanels[r.act] = {row, panel};
+    row.addEventListener('click', () => openPanel(r.act));
+    box.appendChild(row);
+    box.appendChild(panel);
+  });
+  const rc = document.getElementById('adv-recheck');
+  if (rc) rc.addEventListener('click', async () => {
+    await pollUsb();
+    toast('Đã kiểm tra lại trạng thái dongle.', 'ok');
+  });
+  const sp = document.getElementById('save-port-btn');
+  if (sp) sp.addEventListener('click', async () => {
+    const val = parseInt(document.getElementById('new-port').value, 10);
+    const msg = document.getElementById('adv-port-msg');
+    if (!val) { toast('Nhập số cổng trước đã.', 'err'); return; }
+    sp.disabled = true;
+    if (msg) { msg.textContent = 'Đang kiểm tra cổng ' + val + '...'; msg.style.color = ''; }
+    const res = await api('/api/set_port', {port: val});
+    sp.disabled = false;
+    toast(res.msg, res.ok ? 'ok' : 'err');
+    if (msg) {
+      msg.textContent = res.msg;
+      msg.style.color = res.ok ? 'var(--ok)' : 'var(--err)';
+    }
+  });
+  const pe = document.getElementById('prot-enable');
+  if (pe) pe.addEventListener('click', async () => {
+    const res = await api('/api/set_token', {action: 'enable'});
+    toast(res.msg, res.ok ? 'ok' : 'err');
+    await refresh(); fillSettingsDynamic();
+  });
+  const pd = document.getElementById('prot-disable');
+  if (pd) pd.addEventListener('click', async () => {
+    if (!confirm('Tắt bảo vệ truy cập? Ai ở trong cùng mạng Wi-Fi cũng mở được trang điều khiển.')) return;
+    const res = await api('/api/set_token', {action: 'disable'});
+    toast(res.msg, res.ok ? 'ok' : 'err');
+    await refresh(); fillSettingsDynamic();
+  });
+  document.querySelector('#support-tile .ic').innerHTML = IC.help;
+  document.querySelector('#mail-tile .ic').innerHTML = IC.mail;
+  document.getElementById('support-tile').addEventListener('click', () => {
+    closePanels();
+    const item = settingPanels['guide'];
+    if (item) {
+      item.panel.classList.remove('hidden');
+      item.row.classList.add('open');
+      item.row.scrollIntoView({behavior: 'smooth'});
+    }
+  });
+  document.getElementById('mail-tile').addEventListener('click', () => {
+    toast('Mục này đang phát triển — sẽ hoàn thiện khi đóng gói app Windows.', '');
+  });
+}
+
+// ---------- Trạng thái USB (tự kiểm tra mỗi 3 giây) ----------
+async function pollUsb() {
+  const badge = document.getElementById('usb-badge');
+  const txt = document.getElementById('usb-text');
+  const bar = document.getElementById('usb-bar');
+  const barTxt = document.getElementById('usb-bar-text');
+  const about = document.getElementById('about-usb');
+  try {
+    const r = await fetch('/api/usb_status');
+    const s = await r.json();
+    badge.className = 'usb-badge ' + s.state +
+      (currentTab === 'ir' && !current ? ' hidden' : '');
+    bar.className = 'usb-bar ' + s.state;
+    if (s.state === 'connected') {
+      txt.textContent = 'USB: Đã kết nối';
+      barTxt.textContent = 'Trạng thái: Đã phát hiện thiết bị';
+      about.textContent = s.msg;
+    } else if (s.state === 'disconnected') {
+      txt.textContent = 'USB: Không có kết nối';
+      barTxt.textContent = 'Trạng thái: Chưa phát hiện thiết bị';
+      about.textContent = 'Chưa cắm dongle';
+    } else {
+      txt.textContent = 'USB: ' + s.msg;
+      barTxt.textContent = 'Trạng thái: ' + s.msg;
+      about.textContent = s.msg;
+    }
+    const adv = document.getElementById('adv-usb');
+    if (adv) adv.textContent = about.textContent;
+    badge.title = s.msg || '';
+  } catch (e) {
+    badge.className = 'usb-badge error' + (currentTab === 'ir' && !current ? ' hidden' : '');
+    txt.textContent = 'USB: Không kiểm tra được';
+    bar.className = 'usb-bar disconnected';
+    barTxt.textContent = 'Trạng thái: Không kiểm tra được thiết bị';
+  }
+}
+setInterval(pollUsb, 3000);
+
+(async () => { await refresh(); renderSettings(); showTab('ir'); pollUsb(); })();
+</script>
+</body>
+</html>
+"""
+
+
+LOGIN_PAGE = r"""<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IR Remote — Cần token</title>
+<style>
+  body { font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
+         background: #12142a; color: #f2f3fa; margin: 0;
+         min-height: 100vh; display: flex; align-items: center;
+         justify-content: center; padding: 20px; box-sizing: border-box; }
+  .box { width: 100%; max-width: 360px; background: rgba(255,255,255,.06);
+         border: 1px solid rgba(255,255,255,.12); border-radius: 18px;
+         padding: 22px; }
+  h1 { font-size: 19px; margin: 0 0 6px; }
+  p { color: #9aa0c3; font-size: 14px; line-height: 1.5; }
+  input { width: 100%; box-sizing: border-box; font-size: 16px; padding: 11px;
+          border-radius: 12px; border: 1px solid rgba(255,255,255,.2);
+          background: rgba(255,255,255,.07); color: #fff; margin: 10px 0; }
+  button { width: 100%; font-size: 16px; padding: 12px; border: none;
+           border-radius: 12px; color: #fff; font-weight: 600;
+           background: linear-gradient(135deg, #6a5cff, #00c2ff); }
+</style>
+</head>
+<body>
+<div class="box">
+  <h1>IR Remote đang bật bảo vệ</h1>
+  <p>Nhập token truy cập để vào trang điều khiển. Token xem được trong
+  Cài đặt nâng cao trên PC, hoặc mở bằng link có dạng ?t=TOKEN.</p>
+  <input id="tok" type="password" placeholder="Token truy cập" autocomplete="off">
+  <button id="go">Vào điều khiển</button>
+</div>
+<script>
+function go() {
+  const v = document.getElementById('tok').value.trim();
+  if (v) location.href = '/?t=' + encodeURIComponent(v);
+}
+document.getElementById('go').addEventListener('click', go);
+document.getElementById('tok').addEventListener('keydown', e => {
+  if (e.key === 'Enter') go();
+});
+</script>
+</body>
+</html>
+"""
+
+
+# ---------------------------------------------------------------------------
+# HTTP server
+# ---------------------------------------------------------------------------
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass  # giữ terminal gọn
+
+    def _json(self, obj, code=200, cookie=None):
+        body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        if cookie:
+            self.send_header("Set-Cookie", cookie)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _access_token(self):
+        try:
+            return load_data().get("settings", {}).get("token") or ""
+        except Exception:
+            return ""
+
+    def _authorized(self):
+        """True nếu chưa bật bảo vệ, hoặc trình duyệt có cookie token đúng."""
+        token = self._access_token()
+        if not token:
+            return True
+        cookie = self.headers.get("Cookie") or ""
+        for part in cookie.split(";"):
+            part = part.strip()
+            if part.startswith("ir_token="):
+                return secrets.compare_digest(part[len("ir_token="):], token)
+        return False
+
+    def do_GET(self):
+        parsed = urlparse(self.path)
+        path = parsed.path
+        if path == "/":
+            token = self._access_token()
+            if token:
+                t = (parse_qs(parsed.query).get("t") or [""])[0]
+                if t and secrets.compare_digest(t, token):
+                    # Mở bằng link có token: lưu cookie rồi vào thẳng trang chính
+                    self.send_response(302)
+                    self.send_header("Location", "/")
+                    self.send_header(
+                        "Set-Cookie",
+                        f"ir_token={token}; Path=/; Max-Age=31536000; "
+                        "SameSite=Lax")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                if not self._authorized():
+                    body = LOGIN_PAGE.encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type",
+                                     "text/html; charset=utf-8")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
+            body = PAGE.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        elif path == "/api/state":
+            if not self._authorized():
+                self._json({"ok": False, "msg": "Chưa đăng nhập."}, 401)
+                return
+            self._json(load_data())
+        elif path == "/api/usb_status":
+            if not self._authorized():
+                self._json({"ok": False, "msg": "Chưa đăng nhập."}, 401)
+                return
+            self._json(check_usb())
+        else:
+            self._json({"ok": False, "msg": "Không tìm thấy"}, 404)
+
+    def do_POST(self):
+        if not self._authorized():
+            self._json({"ok": False,
+                        "msg": "Chưa đăng nhập — mở lại trang bằng link "
+                               "có token."}, 401)
+            return
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+            if length > 65536:
+                raise ValueError("too large")
+            p = json.loads(self.rfile.read(length) or b"{}")
+            if not isinstance(p, dict):
+                raise ValueError("not an object")
+        except ValueError:
+            self._json({"ok": False, "msg": "Dữ liệu gửi lên không hợp lệ"}, 400)
+            return
+
+        data = load_data()
+
+        if self.path == "/api/create_home":
+            name = (p.get("name") or "").strip()
+            if not name:
+                self._json({"ok": False, "msg": "Tên nhà trống."})
+            elif len(name) > NAME_MAX:
+                self._json({"ok": False,
+                            "msg": f"Tên quá dài (tối đa {NAME_MAX} ký tự)."})
+            elif name in data["homes"]:
+                self._json({"ok": False, "msg": f"Đã có nhà tên '{name}' rồi."})
+            else:
+                data["homes"].append(name)
+                save_data(data)
+                self._json({"ok": True, "msg": f"Đã thêm nhà '{name}'."})
+
+        elif self.path == "/api/delete_home":
+            name = p.get("name") or ""
+            if name not in data["homes"]:
+                self._json({"ok": False, "msg": "Không tìm thấy nhà này."})
+            else:
+                data["homes"] = [h for h in data["homes"] if h != name]
+                for r in data["remotes"]:
+                    if r.get("home") == name:
+                        r["home"] = None
+                save_data(data)
+                self._json({"ok": True,
+                            "msg": "Đã xóa nhà. Các remote trong nhà thành 'Chưa phân nhóm'."})
+
+        elif self.path == "/api/set_home":
+            rm = find_remote(data, p.get("remote") or "")
+            home = p.get("home") or None
+            if not rm:
+                self._json({"ok": False, "msg": "Không tìm thấy remote."})
+            elif home is not None and home not in data["homes"]:
+                self._json({"ok": False, "msg": "Không tìm thấy nhà này."})
+            elif home is not None and rm.get("home") not in (None, home):
+                # Một remote chỉ thuộc một nhà: đang ở nhà khác thì không
+                # được thêm thẳng sang nhà mới, phải bỏ ra khỏi nhà cũ trước.
+                self._json({"ok": False,
+                            "msg": f"'{rm['name']}' đang thuộc nhà '{rm['home']}' — "
+                                   "bỏ ra khỏi nhà đó trước mới thêm vào nhà khác được."})
+            else:
+                rm["home"] = home
+                save_data(data)
+                self._json({"ok": True,
+                            "msg": "Đã gán vào " + (home or "Chưa phân nhóm") + "."})
+
+        elif self.path == "/api/create_remote":
+            name = (p.get("name") or "").strip()
+            home = p.get("home") or None
+            if home is not None and home not in data["homes"]:
+                home = None
+            if not name:
+                self._json({"ok": False, "msg": "Tên remote trống."})
+            elif len(name) > NAME_MAX:
+                self._json({"ok": False,
+                            "msg": f"Tên quá dài (tối đa {NAME_MAX} ký tự)."})
+            elif find_remote(data, name):
+                self._json({"ok": False, "msg": f"Đã có remote tên '{name}' rồi."})
+            else:
+                data["remotes"].append({"name": name, "home": home,
+                                        "buttons": []})
+                save_data(data)
+                self._json({"ok": True, "msg": f"Đã tạo remote '{name}'."})
+
+        elif self.path == "/api/rename_remote":
+            rm = find_remote(data, p.get("name") or "")
+            new = (p.get("new_name") or "").strip()
+            if not rm:
+                self._json({"ok": False, "msg": "Không tìm thấy remote."})
+            elif not new:
+                self._json({"ok": False, "msg": "Tên mới trống."})
+            elif len(new) > NAME_MAX:
+                self._json({"ok": False,
+                            "msg": f"Tên quá dài (tối đa {NAME_MAX} ký tự)."})
+            elif find_remote(data, new):
+                self._json({"ok": False, "msg": f"Đã có remote tên '{new}'."})
+            else:
+                rm["name"] = new
+                save_data(data)
+                self._json({"ok": True, "msg": "Đã đổi tên remote."})
+
+        elif self.path == "/api/delete_remote":
+            before = len(data["remotes"])
+            data["remotes"] = [r for r in data["remotes"]
+                               if r["name"] != p.get("name")]
+            save_data(data)
+            gone = len(data["remotes"]) != before
+            self._json({"ok": gone,
+                        "msg": "Đã xóa remote." if gone else "Không tìm thấy remote."})
+
+        elif self.path == "/api/learn":
+            rname = (p.get("remote") or "").strip()
+            bname = (p.get("name") or "").strip()
+            try:
+                freq = int(p.get("freq") or 38000)
+            except (TypeError, ValueError):
+                freq = -1
+            if not rname or not bname:
+                self._json({"ok": False, "msg": "Thiếu tên remote hoặc tên nút."})
+                return
+            if len(rname) > NAME_MAX or len(bname) > NAME_MAX:
+                self._json({"ok": False,
+                            "msg": f"Tên quá dài (tối đa {NAME_MAX} ký tự)."})
+                return
+            if not valid_freq(freq):
+                self._json({"ok": False,
+                            "msg": f"Tần số không hợp lệ — chọn từ "
+                                   f"{FREQ_MIN} đến {FREQ_MAX} Hz."})
+                return
+            ok, result = driver_learn()
+            if not ok:
+                self._json({"ok": False, "msg": result})
+                return
+            rm = find_remote(data, rname)
+            if rm is None:
+                rm = {"name": rname, "home": None, "buttons": []}
+                data["remotes"].append(rm)
+            old = find_button(rm, bname)
+            if old:
+                old["timings"] = result
+                old["freq"] = freq
+                note = "đã ghi đè lệnh cũ"
+            else:
+                rm["buttons"].append({"name": bname, "freq": freq,
+                                      "timings": result})
+                note = "đã thêm vào cuối remote"
+            save_data(data)
+            count = len(result.split(","))
+            self._json({"ok": True,
+                        "msg": f"Đã học nút '{bname}' ({count} giá trị timing), {note}. "
+                               "Chuyển sang chế độ dùng để bấm thử."})
+
+        elif self.path == "/api/send":
+            rm = find_remote(data, p.get("remote") or "")
+            b = find_button(rm, p.get("name") or "") if rm else None
+            if not b:
+                self._json({"ok": False, "msg": "Không tìm thấy nút này."})
+                return
+            ok, msg = driver_send(b["timings"], b.get("freq", 38000))
+            self._json({"ok": ok, "msg": msg})
+
+        elif self.path == "/api/rename_button":
+            rm = find_remote(data, p.get("remote") or "")
+            b = find_button(rm, p.get("name") or "") if rm else None
+            new = (p.get("new_name") or "").strip()
+            if not b:
+                self._json({"ok": False, "msg": "Không tìm thấy nút."})
+            elif not new:
+                self._json({"ok": False, "msg": "Tên mới trống."})
+            elif len(new) > NAME_MAX:
+                self._json({"ok": False,
+                            "msg": f"Tên quá dài (tối đa {NAME_MAX} ký tự)."})
+            elif find_button(rm, new):
+                self._json({"ok": False, "msg": f"Remote này đã có nút tên '{new}'."})
+            else:
+                b["name"] = new
+                save_data(data)
+                self._json({"ok": True, "msg": "Đã đổi tên nút."})
+
+        elif self.path == "/api/delete_button":
+            rm = find_remote(data, p.get("remote") or "")
+            if not rm:
+                self._json({"ok": False, "msg": "Không tìm thấy remote."})
+                return
+            before = len(rm["buttons"])
+            rm["buttons"] = [b for b in rm["buttons"]
+                             if b["name"] != p.get("name")]
+            save_data(data)
+            gone = len(rm["buttons"]) != before
+            self._json({"ok": gone,
+                        "msg": "Đã xóa nút." if gone else "Không tìm thấy nút."})
+
+        elif self.path == "/api/move":
+            rm = find_remote(data, p.get("remote") or "")
+            if not rm:
+                self._json({"ok": False, "msg": "Không tìm thấy remote."})
+                return
+            idx = next((i for i, b in enumerate(rm["buttons"])
+                        if b["name"] == p.get("name")), None)
+            try:
+                direction = int(p.get("dir") or 0)
+            except (TypeError, ValueError):
+                direction = 0
+            j = idx + direction if idx is not None else -1
+            if idx is None or not (0 <= j < len(rm["buttons"])):
+                self._json({"ok": False, "msg": "Không di chuyển được nữa."})
+                return
+            rm["buttons"][idx], rm["buttons"][j] = \
+                rm["buttons"][j], rm["buttons"][idx]
+            save_data(data)
+            self._json({"ok": True, "msg": "Đã đổi vị trí."})
+
+        elif self.path == "/api/set_port":
+            try:
+                port = int(p.get("port"))
+            except (TypeError, ValueError):
+                port = -1
+            if not (1024 <= port <= 65535):
+                self._json({"ok": False,
+                            "msg": "Cổng không hợp lệ — nhập số từ 1024 đến 65535."})
+            elif port == SERVER_PORT:
+                self._json({"ok": True,
+                            "msg": f"Đang dùng cổng {port} rồi, không cần đổi."})
+            elif not port_is_free(port):
+                self._json({"ok": False,
+                            "msg": f"Cổng {port} đã bị ứng dụng khác chiếm — "
+                                   "hãy chọn một cổng khác."})
+            else:
+                data["settings"]["port"] = port
+                save_data(data)
+                self._json({"ok": True, "restart": True,
+                            "msg": f"Đã lưu cổng {port}. Tắt chương trình rồi chạy lại "
+                                   f"để áp dụng — địa chỉ mới sẽ là cổng {port}."})
+
+        elif self.path == "/api/set_token":
+            action = p.get("action")
+            if action == "enable":
+                token = secrets.token_urlsafe(18)
+                data["settings"]["token"] = token
+                save_data(data)
+                self._json({"ok": True, "token": token,
+                            "msg": "Đã bật bảo vệ truy cập. Trên điện thoại, "
+                                   "mở link có ?t=<token> một lần là vào được."},
+                           cookie=f"ir_token={token}; Path=/; "
+                                  "Max-Age=31536000; SameSite=Lax")
+            elif action == "disable":
+                data["settings"]["token"] = ""
+                save_data(data)
+                self._json({"ok": True, "msg": "Đã tắt bảo vệ truy cập."})
+            else:
+                self._json({"ok": False, "msg": "Hành động không hợp lệ."})
+
+        else:
+            self._json({"ok": False, "msg": "Không tìm thấy"}, 404)
+
+
+def lan_ip():
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("8.8.8.8", 80))
+        ip = s.getsockname()[0]
+        s.close()
+        return ip
+    except OSError:
+        return "127.0.0.1"
+
+
+def main():
+    global SERVER_PORT
+    if not os.path.exists(DRIVER):
+        print("LỖI: Không thấy ocrustar.py trong thư mục này.")
+        print("Hãy đặt web_remote.py cùng thư mục với ocrustar.py rồi chạy lại.")
+        sys.exit(1)
+    SERVER_PORT = get_saved_port()
+    try:
+        server = ThreadingHTTPServer(("0.0.0.0", SERVER_PORT), Handler)
+    except OSError:
+        print(f"LỖI: Cổng {SERVER_PORT} đang bị ứng dụng khác chiếm, "
+              "không mở được web remote.")
+        print("Cách xử lý: tắt ứng dụng đang dùng cổng đó, hoặc mở file "
+              "remotes.json sửa số trong \"port\" thành một cổng khác "
+              "(ví dụ 8877) rồi chạy lại.")
+        sys.exit(1)
+    print("=" * 56)
+    print("  Web remote IR đang chạy.")
+    print(f"  Mở trên điện thoại (cùng Wi-Fi với PC):  http://{lan_ip()}:{SERVER_PORT}")
+    print(f"  Mở trên PC này:                          http://127.0.0.1:{SERVER_PORT}")
+    try:
+        if load_data().get("settings", {}).get("token"):
+            print("  Bảo vệ truy cập: ĐANG BẬT — điện thoại mở lần đầu bằng")
+            print("  link có ?t=<token> (xem trong Cài đặt nâng cao).")
+    except Exception:
+        pass
+    print("  Bấm Ctrl+C để tắt.")
+    print("=" * 56)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\nĐã tắt web remote.")
+
+
+if __name__ == "__main__":
+    main()

@@ -31,6 +31,8 @@ Chạy:
 Dữ liệu lưu trong remotes.json (cùng thư mục, tự tạo, tự chuyển đổi nếu là
 định dạng cũ). Chỉ dùng trong mạng nhà — đừng mở port này ra internet.
 """
+import hashlib
+import hmac
 import json
 import math
 import os
@@ -40,6 +42,7 @@ import struct
 import subprocess
 import sys
 import threading
+import time
 import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
@@ -1302,12 +1305,25 @@ const PANEL_HTML = {
             '<div id="prot-info" style="font-size:13.5px; word-break:break-all"></div>' +
             '<div style="display:flex; gap:8px; margin-top:8px">' +
             '<button id="prot-enable">Bật bảo vệ</button>' +
-            '<button id="prot-disable" class="danger">Tắt bảo vệ</button></div></div>',
+            '<button id="prot-disable" class="danger">Tắt bảo vệ</button></div></div>' +
+            '<div style="margin-top:16px; border-top:1px solid var(--card-border); padding-top:12px">' +
+            '<p>Mật khẩu đăng nhập: <b id="pw-status"></b></p>' +
+            '<p style="color:var(--muted); font-size:13.5px">Đặt mật khẩu thì mở trang điều khiển phải đăng nhập — ' +
+            'bắt buộc nên đặt trước khi mở cổng ra internet. Cũng đặt được ngay trên PC bằng lệnh: ' +
+            'python web_remote.py --set-password</p>' +
+            '<input id="pw-current" type="password" placeholder="Mật khẩu hiện tại (chưa đặt thì bỏ trống)" autocomplete="current-password">' +
+            '<input id="pw-new" type="password" placeholder="Mật khẩu mới (ít nhất 6 ký tự)" autocomplete="new-password">' +
+            '<div style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap">' +
+            '<button id="pw-save">Lưu mật khẩu</button>' +
+            '<button id="pw-clear" class="danger">Xóa mật khẩu</button>' +
+            '<button id="logout-btn">Đăng xuất</button></div>' +
+            '<div id="pw-msg" style="margin-top:8px; font-size:13.5px"></div></div>',
   privacy: '<p>Ứng dụng chạy hoàn toàn trên PC của bạn, trong mạng nhà của bạn: ' +
            'không cần tài khoản, không kết nối máy chủ bên ngoài, dữ liệu remote ' +
            'chỉ lưu trong file remotes.json trên PC.</p>' +
-           '<p>Trang điều khiển không có mật khẩu — chỉ dùng trong mạng Wi-Fi nhà bạn, ' +
-           'đừng mở cổng của ứng dụng ra internet.</p>'
+           '<p>Bạn đặt được mật khẩu đăng nhập trong mục Cài đặt nâng cao. ' +
+           'Nếu mở cổng của ứng dụng ra internet thì bắt buộc đặt mật khẩu trước — ' +
+           'và lưu ý dữ liệu truyền qua HTTP không được mã hóa.</p>'
 };
 const settingPanels = {};  // act -> {row, panel}
 
@@ -1341,6 +1357,8 @@ function fillSettingsDynamic() {
     cnt.textContent = state.remotes.length + ' remote, ' + nb + ' nút, ' +
                       state.homes.length + ' nhà';
   }
+  const pws = document.getElementById('pw-status');
+  if (pws) pws.textContent = (state.settings && state.settings.pw_set) ? 'Đã đặt' : 'Chưa đặt';
   const ps = document.getElementById('prot-status');
   if (ps) {
     const tok = (state.settings && state.settings.token) || '';
@@ -1415,6 +1433,31 @@ function renderSettings() {
     toast(res.msg, res.ok ? 'ok' : 'err');
     await refresh(); fillSettingsDynamic();
   });
+  const pwb = document.getElementById('pw-save');
+  if (pwb) pwb.addEventListener('click', async () => {
+    const cur = document.getElementById('pw-current').value;
+    const nw = document.getElementById('pw-new').value;
+    const msg = document.getElementById('pw-msg');
+    const res = await api('/api/set_password', {current: cur, new: nw});
+    toast(res.msg, res.ok ? 'ok' : 'err');
+    if (msg) { msg.textContent = res.msg; msg.style.color = res.ok ? 'var(--ok)' : 'var(--err)'; }
+    if (res.ok) {
+      document.getElementById('pw-current').value = '';
+      document.getElementById('pw-new').value = '';
+      await refresh(); fillSettingsDynamic();
+    }
+  });
+  const pwc = document.getElementById('pw-clear');
+  if (pwc) pwc.addEventListener('click', async () => {
+    const cur = document.getElementById('pw-current').value;
+    if (!cur) { toast('Nhập mật khẩu hiện tại vào ô trên trước đã.', 'err'); return; }
+    if (!confirm('Xóa mật khẩu đăng nhập? Sau khi xóa, ai mở được địa chỉ này cũng vào thẳng được.')) return;
+    const res = await api('/api/set_password', {action: 'clear', current: cur});
+    toast(res.msg, res.ok ? 'ok' : 'err');
+    if (res.ok) { await refresh(); fillSettingsDynamic(); }
+  });
+  const lo = document.getElementById('logout-btn');
+  if (lo) lo.addEventListener('click', () => { location.href = '/logout'; });
   document.querySelector('#support-tile .ic').innerHTML = IC.help;
   document.querySelector('#mail-tile .ic').innerHTML = IC.mail;
   document.getElementById('support-tile').addEventListener('click', () => {
@@ -1657,12 +1700,110 @@ def make_icon(size):
     return png
 
 
+# ---------------------------------------------------------------------------
+# Mật khẩu đăng nhập (người dùng tự chọn)
+# - Chỉ lưu dạng băm PBKDF2 trong settings["pw"] của remotes.json,
+#   không bao giờ lưu hay gửi mật khẩu gốc.
+# - Cookie phiên là chuỗi "hết hạn + chữ ký HMAC" tính theo chính bản băm,
+#   nên đổi mật khẩu là mọi phiên cũ tự hết hiệu lực, server không phải
+#   lưu danh sách phiên.
+# - Sai mật khẩu 5 lần liên tiếp từ một IP: khóa IP đó 5 phút.
+# ---------------------------------------------------------------------------
+PW_ITERATIONS = 200_000
+SESSION_DAYS = 30
+_login_fails = {}          # ip -> [số lần sai, mốc hết khóa]
+_login_lock = threading.Lock()
+
+
+def pw_hash(password):
+    salt = secrets.token_bytes(16)
+    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt,
+                             PW_ITERATIONS)
+    return f"pbkdf2${PW_ITERATIONS}${salt.hex()}${dk.hex()}"
+
+
+def pw_verify(password, stored):
+    try:
+        algo, iters, salt_hex, hash_hex = stored.split("$")
+        if algo != "pbkdf2":
+            return False
+        dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"),
+                                 bytes.fromhex(salt_hex), int(iters))
+        return hmac.compare_digest(dk.hex(), hash_hex)
+    except (ValueError, AttributeError):
+        return False
+
+
+def get_pw_hash():
+    try:
+        return load_data().get("settings", {}).get("pw") or ""
+    except Exception:
+        return ""
+
+
+def make_session_value(pw_stored):
+    exp = int(time.time()) + SESSION_DAYS * 86400
+    sig = hmac.new(pw_stored.encode("utf-8"), str(exp).encode("utf-8"),
+                   hashlib.sha256).hexdigest()
+    return f"{exp}.{sig}"
+
+
+def session_value_valid(value, pw_stored):
+    try:
+        exp_s, sig = value.split(".", 1)
+        exp = int(exp_s)
+    except (ValueError, AttributeError):
+        return False
+    if exp < int(time.time()):
+        return False
+    expect = hmac.new(pw_stored.encode("utf-8"), str(exp).encode("utf-8"),
+                      hashlib.sha256).hexdigest()
+    return hmac.compare_digest(sig, expect)
+
+
+def login_locked_seconds(ip):
+    with _login_lock:
+        _count, until = _login_fails.get(ip, (0, 0))
+        left = int(until - time.time())
+        return left if left > 0 else 0
+
+
+def login_failed(ip):
+    with _login_lock:
+        count, _until = _login_fails.get(ip, (0, 0))
+        count += 1
+        if count >= 5:
+            _login_fails[ip] = (0, time.time() + 300)
+        else:
+            _login_fails[ip] = (count, 0)
+
+
+def login_succeeded(ip):
+    with _login_lock:
+        _login_fails.pop(ip, None)
+
+
+def is_private_ip(ip):
+    """True nếu là địa chỉ máy này / mạng LAN nhà (không phải internet)."""
+    if ip in ("127.0.0.1", "::1", "localhost"):
+        return True
+    parts = ip.split(".")
+    if len(parts) == 4:
+        try:
+            a, b = int(parts[0]), int(parts[1])
+        except ValueError:
+            return False
+        return (a == 10 or (a == 172 and 16 <= b <= 31)
+                or (a == 192 and b == 168) or (a == 169 and b == 254))
+    return ip.startswith("fe80:") or ip.startswith("fd")
+
+
 LOGIN_PAGE = r"""<!DOCTYPE html>
 <html lang="vi">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>IR Remote — Cần token</title>
+<title>IR Remote — Đăng nhập</title>
 <style>
   body { font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
          background: #12142a; color: #f2f3fa; margin: 0;
@@ -1673,30 +1814,37 @@ LOGIN_PAGE = r"""<!DOCTYPE html>
          padding: 22px; }
   h1 { font-size: 19px; margin: 0 0 6px; }
   p { color: #9aa0c3; font-size: 14px; line-height: 1.5; }
+  .err { color: #ff7b7b; min-height: 20px; }
   input { width: 100%; box-sizing: border-box; font-size: 16px; padding: 11px;
           border-radius: 12px; border: 1px solid rgba(255,255,255,.2);
           background: rgba(255,255,255,.07); color: #fff; margin: 10px 0; }
   button { width: 100%; font-size: 16px; padding: 12px; border: none;
            border-radius: 12px; color: #fff; font-weight: 600;
            background: linear-gradient(135deg, #6a5cff, #00c2ff); }
+  details { margin-top: 14px; }
+  summary { color: #9aa0c3; font-size: 13.5px; cursor: pointer; }
 </style>
 </head>
 <body>
 <div class="box">
-  <h1>IR Remote đang bật bảo vệ</h1>
-  <p>Nhập token truy cập để vào trang điều khiển. Token xem được trong
-  Cài đặt nâng cao trên PC, hoặc mở bằng link có dạng ?t=TOKEN.</p>
-  <input id="tok" type="password" placeholder="Token truy cập" autocomplete="off">
-  <button id="go">Vào điều khiển</button>
+  <h1>IR Remote — Đăng nhập</h1>
+  <p>Nhập mật khẩu để vào trang điều khiển.</p>
+  <p class="err">__ERR__</p>
+  <form method="post" action="/login">
+    <input name="pw" type="password" placeholder="Mật khẩu"
+           autocomplete="current-password" autofocus>
+    <button type="submit">Đăng nhập</button>
+  </form>
+  <details>
+    <summary>Hoặc mở bằng token truy cập</summary>
+    <input id="tok" type="password" placeholder="Token truy cập" autocomplete="off">
+    <button id="go" type="button">Vào bằng token</button>
+  </details>
 </div>
 <script>
-function go() {
+document.getElementById('go').addEventListener('click', function () {
   const v = document.getElementById('tok').value.trim();
   if (v) location.href = '/?t=' + encodeURIComponent(v);
-}
-document.getElementById('go').addEventListener('click', go);
-document.getElementById('tok').addEventListener('keydown', e => {
-  if (e.key === 'Enter') go();
 });
 </script>
 </body>
@@ -1737,17 +1885,76 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             return ""
 
-    def _authorized(self):
-        """True nếu chưa bật bảo vệ, hoặc trình duyệt có cookie token đúng."""
-        token = self._access_token()
-        if not token:
-            return True
-        cookie = self.headers.get("Cookie") or ""
-        for part in cookie.split(";"):
+    def _cookies(self):
+        out = {}
+        for part in (self.headers.get("Cookie") or "").split(";"):
             part = part.strip()
-            if part.startswith("ir_token="):
-                return secrets.compare_digest(part[len("ir_token="):], token)
+            if "=" in part:
+                k, v = part.split("=", 1)
+                out[k.strip()] = v.strip()
+        return out
+
+    def _authorized(self):
+        """True nếu chưa bật bảo vệ nào, hoặc đã đăng nhập đúng:
+        cookie phiên (mật khẩu) còn hạn, hoặc cookie token đúng."""
+        pw = get_pw_hash()
+        token = self._access_token()
+        if not pw and not token:
+            return True
+        cookies = self._cookies()
+        if pw and session_value_valid(cookies.get("ir_session", ""), pw):
+            return True
+        if token and cookies.get("ir_token") and \
+                secrets.compare_digest(cookies["ir_token"], token):
+            return True
         return False
+
+    def _serve_login(self, err="", code=200):
+        body = LOGIN_PAGE.replace("__ERR__", err).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _handle_login(self):
+        """POST /login — form đăng nhập bằng mật khẩu."""
+        ip = self.client_address[0]
+        stored = get_pw_hash()
+        if not stored:
+            self.send_response(302)
+            self.send_header("Location", "/")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        left = login_locked_seconds(ip)
+        if left > 0:
+            self._serve_login(
+                f"Đã nhập sai quá nhiều lần. Thử lại sau {left} giây.", 429)
+            return
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+            if length > 4096:
+                raise ValueError("too large")
+            form = parse_qs(self.rfile.read(length).decode("utf-8", "replace"))
+        except ValueError:
+            self._serve_login("Dữ liệu gửi lên không hợp lệ.", 400)
+            return
+        password = (form.get("pw") or [""])[0]
+        if password and pw_verify(password, stored):
+            login_succeeded(ip)
+            self.send_response(302)
+            self.send_header("Location", "/")
+            self.send_header(
+                "Set-Cookie",
+                f"ir_session={make_session_value(stored)}; Path=/; "
+                f"Max-Age={SESSION_DAYS * 86400}; HttpOnly; SameSite=Lax")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        login_failed(ip)
+        time.sleep(0.4)  # làm chậm việc dò mật khẩu
+        self._serve_login("Sai mật khẩu, thử lại nhé.", 401)
 
     def do_GET(self):
         parsed = urlparse(self.path)
@@ -1767,21 +1974,22 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_header("Content-Length", "0")
                     self.end_headers()
                     return
-                if not self._authorized():
-                    body = LOGIN_PAGE.encode("utf-8")
-                    self.send_response(200)
-                    self.send_header("Content-Type",
-                                     "text/html; charset=utf-8")
-                    self.send_header("Content-Length", str(len(body)))
-                    self.end_headers()
-                    self.wfile.write(body)
-                    return
+            if not self._authorized():
+                self._serve_login()
+                return
             body = PAGE.encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
+        elif path == "/logout":
+            self.send_response(302)
+            self.send_header("Location", "/")
+            self.send_header("Set-Cookie", "ir_session=; Path=/; Max-Age=0")
+            self.send_header("Set-Cookie", "ir_token=; Path=/; Max-Age=0")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
         elif path == "/manifest.webmanifest":
             # Manifest và icon không chứa dữ liệu gì nhạy cảm — cho
             # phép tải không cần đăng nhập để điện thoại ghim app được
@@ -1798,7 +2006,13 @@ class Handler(BaseHTTPRequestHandler):
             if not self._authorized():
                 self._json({"ok": False, "msg": "Chưa đăng nhập."}, 401)
                 return
-            self._json(load_data())
+            st = load_data()
+            # Không bao giờ gửi bản băm mật khẩu ra ngoài — chỉ báo đã đặt hay chưa
+            settings = {k: v for k, v in st.get("settings", {}).items()
+                        if k != "pw"}
+            settings["pw_set"] = bool(get_pw_hash())
+            st["settings"] = settings
+            self._json(st)
         elif path == "/api/usb_status":
             if not self._authorized():
                 self._json({"ok": False, "msg": "Chưa đăng nhập."}, 401)
@@ -1808,10 +2022,12 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"ok": False, "msg": "Không tìm thấy"}, 404)
 
     def do_POST(self):
+        if self.path == "/login":
+            self._handle_login()
+            return
         if not self._authorized():
             self._json({"ok": False,
-                        "msg": "Chưa đăng nhập — mở lại trang bằng link "
-                               "có token."}, 401)
+                        "msg": "Chưa đăng nhập — hãy đăng nhập lại."}, 401)
             return
         try:
             length = int(self.headers.get("Content-Length") or 0)
@@ -2058,6 +2274,48 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 self._json({"ok": False, "msg": "Hành động không hợp lệ."})
 
+        elif self.path == "/api/set_password":
+            stored = data["settings"].get("pw") or ""
+            current = p.get("current") or ""
+            if stored and not pw_verify(current, stored):
+                self._json({"ok": False,
+                            "msg": "Mật khẩu hiện tại không đúng."})
+            elif p.get("action") == "clear":
+                if not stored:
+                    self._json({"ok": False, "msg": "Chưa đặt mật khẩu nào."})
+                else:
+                    data["settings"]["pw"] = ""
+                    save_data(data)
+                    self._json({"ok": True,
+                                "msg": "Đã xóa mật khẩu đăng nhập."})
+            else:
+                new = p.get("new") or ""
+                if not stored and not is_private_ip(self.client_address[0]):
+                    # Đặt mật khẩu lần đầu qua web chỉ được làm từ máy
+                    # này / trong mạng LAN — tránh người lạ ngoài internet
+                    # chiếm quyền khi chủ nhà chưa kịp đặt.
+                    self._json({"ok": False,
+                                "msg": "Đặt mật khẩu lần đầu chỉ làm được "
+                                       "từ PC hoặc trong mạng nhà."})
+                elif len(new) < 6:
+                    self._json({"ok": False,
+                                "msg": "Mật khẩu mới cần ít nhất 6 ký tự."})
+                elif len(new) > 128:
+                    self._json({"ok": False, "msg": "Mật khẩu quá dài."})
+                else:
+                    data["settings"]["pw"] = pw_hash(new)
+                    save_data(data)
+                    # Cấp luôn phiên đăng nhập mới cho trình duyệt này
+                    # (phiên cũ tự hết hiệu lực vì mật khẩu đã đổi).
+                    self._json(
+                        {"ok": True,
+                         "msg": "Đã lưu mật khẩu đăng nhập. Từ giờ mở "
+                                "trang điều khiển phải đăng nhập."},
+                        cookie="ir_session="
+                               f"{make_session_value(data['settings']['pw'])}"
+                               f"; Path=/; Max-Age={SESSION_DAYS * 86400}; "
+                               "HttpOnly; SameSite=Lax")
+
         else:
             self._json({"ok": False, "msg": "Không tìm thấy"}, 404)
 
@@ -2073,8 +2331,42 @@ def lan_ip():
         return "127.0.0.1"
 
 
+def cli_password():
+    """Xử lý --set-password / --clear-password. Trả về True nếu đã xử lý."""
+    if "--set-password" in sys.argv:
+        import getpass
+        print("Đặt mật khẩu đăng nhập cho web remote.")
+        print("(Mật khẩu chỉ lưu dạng băm trong remotes.json, không lưu gốc.)")
+        pw1 = getpass.getpass("Mật khẩu mới (ít nhất 6 ký tự): ")
+        if len(pw1) < 6:
+            print("Mật khẩu quá ngắn — cần ít nhất 6 ký tự. Chưa lưu gì.")
+            return True
+        pw2 = getpass.getpass("Nhập lại mật khẩu: ")
+        if pw1 != pw2:
+            print("Hai lần nhập không khớp. Chưa lưu gì.")
+            return True
+        data = load_data()
+        data.setdefault("settings", {})["pw"] = pw_hash(pw1)
+        save_data(data)
+        print("Đã lưu mật khẩu. Khởi động lại web remote để áp dụng —")
+        print("từ giờ mở trang điều khiển sẽ phải đăng nhập.")
+        return True
+    if "--clear-password" in sys.argv:
+        data = load_data()
+        if data.get("settings", {}).get("pw"):
+            data["settings"]["pw"] = ""
+            save_data(data)
+            print("Đã xóa mật khẩu đăng nhập.")
+        else:
+            print("Chưa có mật khẩu nào để xóa.")
+        return True
+    return False
+
+
 def main():
     global SERVER_PORT
+    if cli_password():
+        return
     if not os.path.exists(DRIVER):
         print("LỖI: Không thấy ocrustar.py trong thư mục này.")
         print("Hãy đặt web_remote.py cùng thư mục với ocrustar.py rồi chạy lại.")
@@ -2094,9 +2386,16 @@ def main():
     print(f"  Mở trên điện thoại (cùng Wi-Fi với PC):  http://{lan_ip()}:{SERVER_PORT}")
     print(f"  Mở trên PC này:                          http://127.0.0.1:{SERVER_PORT}")
     try:
-        if load_data().get("settings", {}).get("token"):
+        settings = load_data().get("settings", {})
+        if settings.get("pw"):
+            print("  Đăng nhập bằng mật khẩu: ĐANG BẬT.")
+        elif settings.get("token"):
             print("  Bảo vệ truy cập: ĐANG BẬT — điện thoại mở lần đầu bằng")
             print("  link có ?t=<token> (xem trong Cài đặt nâng cao).")
+        else:
+            print("  LƯU Ý: chưa đặt mật khẩu/token — ai mở được địa chỉ")
+            print("  này cũng điều khiển được. Đặt mật khẩu bằng lệnh:")
+            print("      python web_remote.py --set-password")
     except Exception:
         pass
     print("  Bấm Ctrl+C để tắt.")

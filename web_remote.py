@@ -32,12 +32,15 @@ Dữ liệu lưu trong remotes.json (cùng thư mục, tự tạo, tự chuyển
 định dạng cũ). Chỉ dùng trong mạng nhà — đừng mở port này ra internet.
 """
 import json
+import math
 import os
 import secrets
 import socket
+import struct
 import subprocess
 import sys
 import threading
+import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -199,7 +202,7 @@ def find_button(remote, name):
 # Gọi driver ocrustar.py
 # ---------------------------------------------------------------------------
 
-def _short_tail(text, max_lines=3, max_chars=300):
+def _short_tail(text, max_lines=4, max_chars=300):
     """Rút gọn kết quả driver khi báo lỗi: bỏ các dòng dump frame dạng
     hex dài (dòng "[1] FF FF ..."), chỉ giữ lại dòng có ý nghĩa để
     thông báo lỗi không phình to che hết màn hình."""
@@ -268,12 +271,16 @@ def driver_send(timings, freq):
     with USB_LOCK:
         ok, out = run_driver(["--send-raw", timings, "--freq", str(freq)],
                              timeout=30)
-    if not ok:
-        return False, out
     ack = any("←" in ln and ("FF FF FF FF" in ln or "FA FA FA FA" in ln)
               for ln in out.splitlines())
     if ack:
+        # Dongle đã trả xác nhận thì coi là phát thành công — kể cả khi
+        # driver thoát lỗi oan (bản vá đời đầu của driver chỉ nhận
+        # FF FF FF FF nên kết luận sai về phản hồi FA của máy này,
+        # trong khi lệnh thực tế đã phát và đèn đã hưởng ứng).
         return True, "Đã phát — dongle đã xác nhận."
+    if not ok:
+        return False, out
     return False, ("Dongle không xác nhận đã phát. Kiểm tra dongle còn "
                    "cắm, cáp chắc chắn rồi thử lại.")
 
@@ -355,6 +362,14 @@ PAGE = r"""<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>IR Remote</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#0d1020">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="IR Remote">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<link rel="icon" type="image/png" href="/icon-192.png">
 <style>
   :root {
     --bg1: #0d1020; --bg2: #181c36;
@@ -386,7 +401,8 @@ PAGE = r"""<!DOCTYPE html>
   html, body { margin: 0; padding: 0; }
   body {
     font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
-    color: var(--text); min-height: 100vh; padding: 18px 16px 132px;
+    color: var(--text); min-height: 100vh;
+    padding: calc(18px + env(safe-area-inset-top)) 16px 132px;
     background:
       radial-gradient(600px 300px at 85% -5%, var(--glow1), transparent 60%),
       radial-gradient(700px 380px at -10% 0%, var(--glow2), transparent 60%),
@@ -525,7 +541,7 @@ PAGE = r"""<!DOCTYPE html>
   select option { color: #111; }
   /* Màn hình remote: chừa trống phía trên cho huy hiệu USB nổi ở góc
      phải, kẻo nó che mất nút Chỉnh sửa ở hàng trên cùng */
-  #view-remote { padding-top: 38px; }
+  #view-remote { padding-top: calc(38px + env(safe-area-inset-top)); }
   .topbar { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
   .topbar .grow { flex: 1; }
   .empty { color: var(--muted); font-size: 14px; padding: 6px 0; }
@@ -550,7 +566,8 @@ PAGE = r"""<!DOCTYPE html>
   #tabbar .tab:active { transform: none; background: none; }
 
   /* Huy hiệu USB nhỏ (hiện khi không ở tab Điều khiển IR) */
-  .usb-badge { position: fixed; top: 12px; right: 12px; z-index: 60;
+  .usb-badge { position: fixed; top: calc(12px + env(safe-area-inset-top));
+    right: 12px; z-index: 60;
     display: flex; align-items: center; gap: 8px;
     background: var(--badge-bg); border: 1px solid var(--card-border);
     border-radius: 999px; padding: 7px 13px; font-size: 12.5px;
@@ -583,6 +600,37 @@ PAGE = r"""<!DOCTYPE html>
                display: flex; align-items: center; justify-content: center; }
   .theme-btn svg { width: 21px; height: 21px; stroke: var(--icon); }
 
+  /* Hiệu ứng chuyển cảnh sáng/tối toàn màn hình (lớp phủ chạy từ vị
+     trí nút bấm): sang sáng = mặt trời + tia nắng xoay lan toả như
+     nhận vật phẩm mới trong Plants vs Zombies; sang tối = toàn bộ
+     ánh sáng thu hẹp dần về phía nút rồi hoá thành ánh trăng */
+  .theme-fx { position: fixed; inset: 0; z-index: 300; pointer-events: none;
+              background:
+                radial-gradient(600px 300px at 85% -5%, rgba(0,140,220,.12), transparent 60%),
+                radial-gradient(700px 380px at -10% 0%, rgba(106,92,255,.13), transparent 60%),
+                linear-gradient(160deg, #f8faff, #e9edf7 55%); }
+  .theme-fx .fx-rays { position: absolute; border-radius: 50%;
+    background: repeating-conic-gradient(from 0deg,
+      rgba(255,205,105,.34) 0deg 9deg, rgba(255,205,105,0) 9deg 18deg);
+    -webkit-mask-image: radial-gradient(closest-side, #000 25%, transparent 72%);
+            mask-image: radial-gradient(closest-side, #000 25%, transparent 72%);
+    animation: fxSpin 8s linear infinite; }
+  @keyframes fxSpin {
+    from { transform: translate(-50%,-50%) rotate(0deg); }
+    to   { transform: translate(-50%,-50%) rotate(360deg); } }
+  .theme-fx .fx-sun { position: absolute; border-radius: 50%;
+    background: radial-gradient(circle, #fffbe9 0%, #ffedb0 34%,
+      rgba(255,208,110,.55) 58%, rgba(255,208,110,0) 70%);
+    transform: translate(-50%,-50%); }
+  .fx-moonflash { position: fixed; z-index: 301; pointer-events: none;
+    width: 96px; height: 96px; margin: -48px 0 0 -48px;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: 50%; opacity: 0;
+    background: radial-gradient(circle, rgba(215,228,255,.5) 0%,
+      rgba(180,200,255,.16) 55%, rgba(180,200,255,0) 72%); }
+  .fx-moonflash svg { width: 32px; height: 32px; stroke: #e6eeff;
+    filter: drop-shadow(0 0 10px rgba(190,205,255,.95)); }
+
   /* Màn hình rộng (tablet / máy tính): nội dung vào khung giữa cho
      khỏi dàn trải, lưới thêm cột, thanh tab khớp chiều rộng khung */
   @media (min-width: 700px) {
@@ -595,6 +643,12 @@ PAGE = r"""<!DOCTYPE html>
     .view { max-width: 1060px; margin: 0 auto; }
     #tabbar .tabs-in { max-width: 1060px; }
     .tiles { grid-template-columns: repeat(5, 1fr); }
+  }
+  /* Màn hình hẹp (điện thoại): thẻ nhà cho các nút bấm xuống hàng
+     dưới, tránh ép phần tên nhà co lại thành cột chữ hẹp */
+  @media (max-width: 600px) {
+    .rcard { flex-wrap: wrap; }
+    .rcard .grow { flex: 1 1 calc(100% - 62px); }
   }
 </style>
 <script>try { document.documentElement.setAttribute('data-theme', localStorage.getItem('ir-theme') || 'dark'); } catch (e) { document.documentElement.setAttribute('data-theme', 'dark'); }</script>
@@ -1419,24 +1473,188 @@ setInterval(pollUsb, 3000);
 function applyTheme(t) {
   document.documentElement.setAttribute('data-theme', t);
   try { localStorage.setItem('ir-theme', t); } catch (e) {}
+  const tc = document.querySelector('meta[name="theme-color"]');
+  if (tc) tc.setAttribute('content', t === 'light' ? '#f8faff' : '#0d1020');
   const btn = document.getElementById('theme-btn');
   if (btn) btn.innerHTML = t === 'light' ? IC.moon : IC.sun;
   const st = document.getElementById('theme-state');
   if (st) st.textContent = t === 'light' ? 'Sáng' : 'Tối';
 }
-function toggleTheme() {
-  applyTheme(document.documentElement.getAttribute('data-theme') === 'light'
-             ? 'dark' : 'light');
+let fxBusy = false;
+function toggleThemeFx(srcEl) {
+  if (fxBusy) return;
+  const goingLight =
+    document.documentElement.getAttribute('data-theme') !== 'light';
+  if (window.matchMedia &&
+      matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    applyTheme(goingLight ? 'light' : 'dark');
+    return;
+  }
+  // Tâm hiệu ứng = vị trí phần tử vừa bấm (nút mặt trời, hoặc chữ
+  // Sáng/Tối ở cuối hàng Chủ đề trong Cài đặt)
+  let x = innerWidth - 44, y = 40;
+  if (srcEl) {
+    const t = srcEl.querySelector('b') || srcEl;
+    const r = t.getBoundingClientRect();
+    x = r.left + r.width / 2;
+    y = r.top + r.height / 2;
+  }
+  const R = Math.hypot(Math.max(x, innerWidth - x),
+                       Math.max(y, innerHeight - y)) + 30;
+  const fx = document.createElement('div');
+  fx.className = 'theme-fx';
+  fxBusy = true;
+  if (goingLight) {
+    // Mặt trời bung ra từ nút: đĩa nắng lớn dần + quạt tia xoay,
+    // lớp sáng lan theo vòng tròn phủ kín màn hình
+    const rays = document.createElement('div');
+    rays.className = 'fx-rays';
+    rays.style.left = x + 'px'; rays.style.top = y + 'px';
+    rays.style.width = rays.style.height = (R * 2.3) + 'px';
+    const sun = document.createElement('div');
+    sun.className = 'fx-sun';
+    sun.style.left = x + 'px'; sun.style.top = y + 'px';
+    sun.style.width = sun.style.height = (R * 1.15) + 'px';
+    fx.appendChild(rays); fx.appendChild(sun);
+    fx.style.clipPath = 'circle(0px at ' + x + 'px ' + y + 'px)';
+    document.body.appendChild(fx);
+    sun.animate(
+      [{ transform: 'translate(-50%,-50%) scale(.25)', opacity: .9 },
+       { transform: 'translate(-50%,-50%) scale(1)', opacity: 1 }],
+      { duration: 950, easing: 'ease-out', fill: 'forwards' });
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      fx.style.transition = 'clip-path .95s cubic-bezier(.22,.75,.3,1)';
+      fx.style.clipPath = 'circle(' + R + 'px at ' + x + 'px ' + y + 'px)';
+    }));
+    setTimeout(() => { applyTheme('light'); fx.remove(); fxBusy = false; },
+               990);
+  } else {
+    // Ánh sáng toàn màn hình thu hẹp dần về phía nút, cuối cùng
+    // chỉ còn lại một vầng trăng nhỏ loé lên rồi tắt
+    applyTheme('dark');
+    fx.style.clipPath = 'circle(' + R + 'px at ' + x + 'px ' + y + 'px)';
+    document.body.appendChild(fx);
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      fx.style.transition = 'clip-path .85s cubic-bezier(.55,.06,.68,.4)';
+      fx.style.clipPath = 'circle(0px at ' + x + 'px ' + y + 'px)';
+    }));
+    setTimeout(() => { fx.remove(); moonFlash(x, y); fxBusy = false; }, 890);
+  }
 }
-document.getElementById('theme-btn').addEventListener('click', toggleTheme);
-document.getElementById('theme-row').addEventListener('click', toggleTheme);
+function moonFlash(x, y) {
+  const m = document.createElement('div');
+  m.className = 'fx-moonflash';
+  m.style.left = x + 'px'; m.style.top = y + 'px';
+  m.innerHTML = IC.moon;
+  document.body.appendChild(m);
+  m.animate(
+    [{ opacity: 0, transform: 'scale(.5)' },
+     { opacity: 1, transform: 'scale(1.12)', offset: .35 },
+     { opacity: 0, transform: 'scale(1)' }],
+    { duration: 900, easing: 'ease-out' });
+  setTimeout(() => m.remove(), 920);
+}
+document.getElementById('theme-btn').addEventListener(
+  'click', e => toggleThemeFx(e.currentTarget));
+document.getElementById('theme-row').addEventListener(
+  'click', e => toggleThemeFx(e.currentTarget));
 applyTheme(document.documentElement.getAttribute('data-theme') || 'dark');
+
+// Đăng ký service worker để đủ điều kiện ghim như PWA (không cache gì)
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
+}
 
 (async () => { await refresh(); renderSettings(); showTab('ir'); pollUsb(); })();
 </script>
 </body>
 </html>
 """
+
+
+# ---------------------------------------------------------------------------
+# PWA: manifest, service worker và icon (để ghim lên màn hình chính
+# điện thoại như một app thật)
+# ---------------------------------------------------------------------------
+
+MANIFEST_JSON = """{
+  "name": "IR Remote — Điều khiển hồng ngoại",
+  "short_name": "IR Remote",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0d1020",
+  "theme_color": "#0d1020",
+  "icons": [
+    {"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png",
+     "purpose": "maskable"}
+  ]
+}"""
+
+# Service worker tối thiểu để app đủ điều kiện "cài đặt" như PWA.
+# Cố ý KHÔNG cache gì: mọi request đi thẳng ra mạng để giao diện và
+# dữ liệu luôn mới, không bao giờ bị kẹt bản cũ trong máy.
+SW_JS = """// IR Remote - service worker (network-only, khong cache)
+self.addEventListener('install', e => self.skipWaiting());
+self.addEventListener('activate', e => self.clients.claim());
+self.addEventListener('fetch', e => { e.respondWith(fetch(e.request)); });
+"""
+
+
+def _png_chunk(typ, data):
+    return (struct.pack(">I", len(data)) + typ + data +
+            struct.pack(">I", zlib.crc32(typ + data) & 0xFFFFFFFF))
+
+
+_icon_cache = {}
+
+
+def make_icon(size):
+    """Vẽ icon app (nền navy, chấm đỏ + sóng IR xanh như logo) thành
+    PNG bằng thư viện chuẩn — chấm và cung sóng có viền mềm chống răng cưa."""
+    if size in _icon_cache:
+        return _icon_cache[size]
+    cx, cy = size * 0.30, size * 0.70
+    dot_r = size * 0.085
+    arcs = (size * 0.17, size * 0.28, size * 0.39)
+    arc_hw = size * 0.026  # nửa bề dày nét sóng
+    rows = []
+    for y in range(size):
+        t = y / max(1, size - 1)
+        br = int(24 + (13 - 24) * t)
+        bg = int(28 + (16 - 28) * t)
+        bb = int(54 + (32 - 54) * t)
+        row = bytearray()
+        for x in range(size):
+            r, g, b = br, bg, bb
+            dx, dy = x - cx, y - cy
+            if -0.11 * size < dx < 0.45 * size and -0.45 * size < dy < 0.11 * size:
+                d = math.hypot(dx, dy)
+                ang = math.degrees(math.atan2(-dy, dx))  # 90 = lên, 0 = phải
+                if 8 <= ang <= 82:
+                    for rad in arcs:
+                        dd = abs(d - rad)
+                        if dd < arc_hw:
+                            a = 1 - dd / arc_hw
+                            r = int(r + (0 - r) * a)
+                            g = int(g + (194 - g) * a)
+                            b = int(b + (255 - b) * a)
+                if d < dot_r + 1.5:
+                    a = max(0.0, min(1.0, (dot_r - d) / 1.5 + 0.5))
+                    r = int(r + (255 - r) * a)
+                    g = int(g + (84 - g) * a)
+                    b = int(b + (112 - b) * a)
+            row += bytes((r, g, b))
+        rows.append(b"\x00" + bytes(row))
+    png = (b"\x89PNG\r\n\x1a\n" +
+           _png_chunk(b"IHDR",
+                      struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0)) +
+           _png_chunk(b"IDAT", zlib.compress(b"".join(rows), 9)) +
+           _png_chunk(b"IEND", b""))
+    _icon_cache[size] = png
+    return png
 
 
 LOGIN_PAGE = r"""<!DOCTYPE html>
@@ -1504,6 +1722,15 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _raw(self, body, content_type, cache=False):
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        if cache:
+            self.send_header("Cache-Control", "public, max-age=86400")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def _access_token(self):
         try:
             return load_data().get("settings", {}).get("token") or ""
@@ -1555,6 +1782,18 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
+        elif path == "/manifest.webmanifest":
+            # Manifest và icon không chứa dữ liệu gì nhạy cảm — cho
+            # phép tải không cần đăng nhập để điện thoại ghim app được
+            # kể cả khi đang bật token bảo vệ.
+            self._raw(MANIFEST_JSON.encode("utf-8"),
+                      "application/manifest+json; charset=utf-8")
+        elif path == "/sw.js":
+            self._raw(SW_JS.encode("utf-8"),
+                      "text/javascript; charset=utf-8")
+        elif path in ("/icon-180.png", "/icon-192.png", "/icon-512.png"):
+            size = int(path.split("-")[1].split(".")[0])
+            self._raw(make_icon(size), "image/png", cache=True)
         elif path == "/api/state":
             if not self._authorized():
                 self._json({"ok": False, "msg": "Chưa đăng nhập."}, 401)

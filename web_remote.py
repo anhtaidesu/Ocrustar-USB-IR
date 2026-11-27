@@ -199,6 +199,21 @@ def find_button(remote, name):
 # Gọi driver ocrustar.py
 # ---------------------------------------------------------------------------
 
+def _short_tail(text, max_lines=3, max_chars=300):
+    """Rút gọn kết quả driver khi báo lỗi: bỏ các dòng dump frame dạng
+    hex dài (dòng "[1] FF FF ..."), chỉ giữ lại dòng có ý nghĩa để
+    thông báo lỗi không phình to che hết màn hình."""
+    keep = []
+    for ln in text.splitlines():
+        s = ln.strip()
+        if not s:
+            continue
+        if s.startswith("[") and "]" in s[:6]:
+            continue
+        keep.append(s)
+    return "\n".join(keep[-max_lines:])[-max_chars:]
+
+
 def run_driver(args, timeout):
     """Chạy ocrustar.py, trả về (ok, stdout)."""
     if not os.path.exists(DRIVER):
@@ -214,8 +229,8 @@ def run_driver(args, timeout):
         return False, "Quá thời gian chờ driver."
     out = proc.stdout or ""
     if proc.returncode != 0:
-        tail = "\n".join((out + "\n" + (proc.stderr or "")).splitlines()[-5:])
-        return False, "Driver báo lỗi:\n" + tail
+        tail = _short_tail(out + "\n" + (proc.stderr or ""))
+        return False, "Driver báo lỗi: " + tail
     return True, out
 
 
@@ -241,22 +256,26 @@ def driver_learn():
 
 def driver_send(timings, freq):
     """
-    Phát một lệnh IR. Chỉ báo thành công khi dongle trả xác nhận
-    FF FF FF FF sau khi phát (dòng "← ..." trong kết quả của driver) —
-    trước đây driver in "Done" vô điều kiện nên web báo "Đã phát" cả khi
-    ghi USB thất bại.
+    Phát một lệnh IR. Chỉ báo thành công khi dongle có trả phản hồi
+    xác nhận sau khi phát (dòng "← ..." trong kết quả của driver) —
+    trước đây driver in "Done" vô điều kiện nên web báo "Đã phát" cả
+    khi ghi USB thất bại.
+
+    Lưu ý: tài liệu repo ghi phản hồi là FF FF FF FF, nhưng chiếc
+    EKX5S-T (PID 0132) thực tế trả "FA FA FA FA 22 01" sau khi phát
+    thành công (đã kiểm chứng: đèn vẫn bật/tắt đúng). Chấp nhận cả hai.
     """
     with USB_LOCK:
         ok, out = run_driver(["--send-raw", timings, "--freq", str(freq)],
                              timeout=30)
     if not ok:
         return False, out
-    ack = any("←" in ln and "FF FF FF FF" in ln for ln in out.splitlines())
+    ack = any("←" in ln and ("FF FF FF FF" in ln or "FA FA FA FA" in ln)
+              for ln in out.splitlines())
     if ack:
         return True, "Đã phát — dongle đã xác nhận."
-    return False, ("Dongle không xác nhận đã phát (không thấy phản hồi "
-                   "FF FF FF FF). Kiểm tra dongle còn cắm, cáp chắc chắn "
-                   "rồi thử lại.")
+    return False, ("Dongle không xác nhận đã phát. Kiểm tra dongle còn "
+                   "cắm, cáp chắc chắn rồi thử lại.")
 
 
 # ---------------------------------------------------------------------------
@@ -522,8 +541,10 @@ PAGE = r"""<!DOCTYPE html>
   .usb-badge.disconnected .dot { background: var(--err); animation: dotBlink 1s steps(2) infinite; }
 
   #toast { position: fixed; left: 50%; bottom: 96px; transform: translate(-50%, 80px);
-           max-width: 88vw; background: rgba(22,26,48,.94); color: var(--text);
-           border: 1px solid var(--card-border); border-radius: 999px;
+           max-width: 88vw; max-height: 36vh; overflow: hidden;
+           white-space: pre-line; word-break: break-word;
+           background: rgba(22,26,48,.94); color: var(--text);
+           border: 1px solid var(--card-border); border-radius: 20px;
            padding: 11px 18px; font-size: 14px; text-align: center;
            opacity: 0; transition: transform .3s ease, opacity .3s ease;
            pointer-events: none; z-index: 70; backdrop-filter: blur(10px); }

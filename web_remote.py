@@ -1092,6 +1092,10 @@ PAGE = r"""<!DOCTYPE html>
       <option value="daily">Hằng ngày</option>
       <option value="custom">Chọn thứ…</option>
     </select>
+    <div id="sched-date-row">
+      <label>Ngày phát</label>
+      <input id="sched-date" type="date">
+    </div>
     <div id="sched-days" class="hidden" style="margin-top:10px; display:flex; gap:6px; flex-wrap:wrap"></div>
     <button class="primary" id="sched-save-btn" style="width:100%; margin-top:14px">Lưu hẹn giờ</button>
   </div>
@@ -1791,6 +1795,11 @@ function renderSettings() {
 let currentMacro = null;
 let schedDays = new Set();
 const DAY_LABELS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']; // T2 = 0 ... CN = 6
+function todayStr() {
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') +
+         '-' + String(d.getDate()).padStart(2, '0');
+}
 
 function getMacro(name) { return (state.macros || []).find(m => m.name === name); }
 function stepLabel(st) {
@@ -2008,6 +2017,14 @@ function showScheduleNew() {
   const v = document.getElementById('view-schedule');
   v.classList.remove('hidden'); restartAnim(v);
   document.getElementById('usb-badge').classList.remove('hidden');
+  document.getElementById('sched-kind').value = 'button';
+  document.getElementById('sched-button-pick').classList.remove('hidden');
+  document.getElementById('sched-macro-pick').classList.add('hidden');
+  document.getElementById('sched-repeat').value = 'once';
+  document.getElementById('sched-days').classList.add('hidden');
+  document.getElementById('sched-date-row').classList.remove('hidden');
+  const di = document.getElementById('sched-date');
+  di.min = todayStr(); di.value = todayStr();
   fillScheduleSelects();
   schedDays = new Set([0, 1, 2, 3, 4]);
   const days = document.getElementById('sched-days');
@@ -2057,6 +2074,8 @@ document.getElementById('sched-kind').addEventListener('change', e => {
 document.getElementById('sched-repeat').addEventListener('change', e => {
   document.getElementById('sched-days').classList.toggle('hidden',
     e.target.value !== 'custom');
+  document.getElementById('sched-date-row').classList.toggle('hidden',
+    e.target.value !== 'once');
 });
 document.getElementById('sched-back-btn').addEventListener('click', () => showTab('auto'));
 document.getElementById('sched-save-btn').addEventListener('click', async () => {
@@ -2065,6 +2084,13 @@ document.getElementById('sched-save-btn').addEventListener('click', async () => 
   const repeat = document.getElementById('sched-repeat').value;
   if (!time) { toast('Chọn giờ hẹn trước đã.', 'err'); return; }
   const body = {kind, time, repeat, days: [...schedDays]};
+  if (repeat === 'once') {
+    body.date = document.getElementById('sched-date').value;
+    if (body.date && new Date(body.date + 'T' + time) <= new Date()) {
+      toast('Không đặt lịch vào quá khứ được — chọn ngày giờ trong tương lai.', 'err');
+      return;
+    }
+  }
   if (kind === 'button') {
     body.remote = document.getElementById('sched-remote').value;
     body.button = document.getElementById('sched-button').value;
@@ -3022,6 +3048,7 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 target_ok = False
             repeat = p.get("repeat") or "once"
+            date_err = None
             if repeat == "daily":
                 sch["days"] = [0, 1, 2, 3, 4, 5, 6]
                 sch["once_date"] = None
@@ -3035,13 +3062,35 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 repeat = "once"
                 sch["days"] = []
-                now = datetime.now()
-                fire_day = now.date()
-                if (due.hour, due.minute) <= (now.hour, now.minute):
-                    fire_day = fire_day + timedelta(days=1)
-                sch["once_date"] = fire_day.isoformat()
+                sch["once_date"] = None
+                if time_ok:
+                    date_str = p.get("date") or ""
+                    if date_str:
+                        # Người dùng chọn ngày cụ thể: không cho quá khứ
+                        try:
+                            d = datetime.strptime(date_str,
+                                                  "%Y-%m-%d").date()
+                        except (ValueError, TypeError):
+                            date_err = "Ngày hẹn không hợp lệ."
+                        else:
+                            fire_dt = datetime(d.year, d.month, d.day,
+                                               due.hour, due.minute)
+                            if fire_dt <= datetime.now():
+                                date_err = ("Không đặt lịch vào quá khứ "
+                                            "được — hãy chọn ngày giờ "
+                                            "trong tương lai.")
+                            else:
+                                sch["once_date"] = d.isoformat()
+                    else:
+                        now = datetime.now()
+                        fire_day = now.date()
+                        if (due.hour, due.minute) <= (now.hour, now.minute):
+                            fire_day = fire_day + timedelta(days=1)
+                        sch["once_date"] = fire_day.isoformat()
             if not time_ok:
                 self._json({"ok": False, "msg": "Giờ hẹn không hợp lệ."})
+            elif date_err:
+                self._json({"ok": False, "msg": date_err})
             elif not target_ok:
                 self._json({"ok": False,
                             "msg": "Nút/macro đã chọn không còn tồn tại."})

@@ -764,7 +764,7 @@ PAGE = r"""<!DOCTYPE html>
   select option { color: #111; }
   /* Màn hình remote: chừa trống phía trên cho huy hiệu USB nổi ở góc
      phải, kẻo nó che mất nút Chỉnh sửa ở hàng trên cùng */
-  #view-remote, #view-macro, #view-schedule { padding-top: calc(38px + env(safe-area-inset-top)); }
+  #view-remote, #view-auto, #view-macro, #view-schedule { padding-top: calc(38px + env(safe-area-inset-top)); }
   .topbar { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
   .topbar .grow { flex: 1; }
   .empty { color: var(--muted); font-size: 14px; padding: 6px 0; }
@@ -965,6 +965,12 @@ PAGE = r"""<!DOCTYPE html>
   <h1>Nhà thông minh</h1>
   <div class="sub">Nhóm các remote theo nhà / khu vực cho dễ quản lý</div>
   <div id="home-list"></div>
+  <div class="srow" id="auto-entry" style="margin-top:14px">
+    <div class="grow">Tự động hoá
+      <div class="sub" style="margin:2px 0 0">Macro chạy nhiều lệnh nối tiếp · Hẹn giờ tự phát lệnh</div>
+    </div>
+    <div class="chev"></div>
+  </div>
   <h2>Thêm nhà thông minh</h2>
   <div class="card">
     <label>Tên nhà (ví dụ: Nhà chính, Phòng trọ, Văn phòng)</label>
@@ -991,7 +997,7 @@ PAGE = r"""<!DOCTYPE html>
       <li>Học nút: trong màn hình sửa của remote, nhập tên nút rồi bấm <b>Bắt đầu học</b>, chĩa remote thật vào dongle và bấm nút cần học.</li>
       <li>Điều khiển: mở remote, chạm vào nút là lệnh được phát qua dongle. Điện thoại và PC phải cùng mạng Wi-Fi.</li>
       <li>Nhóm theo nhà: ở tab Nhà thông minh, tạo nhà rồi bấm <b>Thêm điều khiển</b> để đưa các remote đã học vào nhà đó. Mỗi remote chỉ thuộc một nhà — muốn chuyển nhà thì bỏ ra khỏi nhà cũ trước.</li>
-      <li>Tự động hoá: ở tab <b>Tự động</b>, tạo macro để ghép nhiều lệnh chạy nối tiếp (ví dụ: bật TV → chờ 2 giây → mở điều hòa), và đặt hẹn giờ để app tự phát lệnh vào giờ đã chọn. Hẹn giờ chỉ chạy khi chương trình đang mở trên PC.</li>
+      <li>Tự động hoá: mở mục <b>Tự động hoá</b> trong tab Nhà thông minh, tạo macro để ghép nhiều lệnh chạy nối tiếp (ví dụ: bật TV → chờ 2 giây → mở điều hòa), và đặt hẹn giờ để app tự phát lệnh vào giờ đã chọn. Hẹn giờ chỉ chạy khi chương trình đang mở trên PC.</li>
     </ol>
     <p>Nếu trạng thái cứ báo đỏ: kiểm tra dongle đã cắm chặt chưa và đã ép driver WinUSB bằng Zadig cho "Smart IR Blaster" chưa.</p>
   </div>
@@ -1014,8 +1020,11 @@ PAGE = r"""<!DOCTYPE html>
   </div>
 </div>
 
-<!-- ===== TAB: Tự động hoá (Macro & Hẹn giờ) ===== -->
-<div id="tab-auto" class="view hidden">
+<!-- ===== Màn hình Tự động hoá (Macro & Hẹn giờ) ===== -->
+<div id="view-auto" class="view hidden">
+  <div class="topbar">
+    <button id="auto-back-btn">‹ Nhà thông minh</button>
+  </div>
   <h1>Tự động hoá</h1>
   <div class="sub">Macro chạy nhiều lệnh nối tiếp, hẹn giờ tự phát lệnh khi đến giờ</div>
   <h2>Macro</h2>
@@ -1106,7 +1115,6 @@ PAGE = r"""<!DOCTYPE html>
   <div class="tabs-in">
     <button class="tab active" data-tab="ir"><span class="tic"></span><span>Điều khiển IR</span></button>
     <button class="tab" data-tab="smart"><span class="tic"></span><span>Nhà thông minh</span></button>
-    <button class="tab" data-tab="auto"><span class="tic"></span><span>Tự động</span></button>
     <button class="tab" data-tab="settings"><span class="tic"></span><span>Cài đặt</span></button>
   </div>
 </nav>
@@ -1211,9 +1219,9 @@ function getRemote(name) { return state.remotes.find(r => r.name === name); }
 function restartAnim(el) { el.classList.remove('view'); void el.offsetWidth; el.classList.add('view'); }
 
 // ---------- Điều hướng tab ----------
-const VIEWS = {ir: 'tab-ir', smart: 'tab-smart', auto: 'tab-auto', settings: 'tab-settings'};
+const VIEWS = {ir: 'tab-ir', smart: 'tab-smart', settings: 'tab-settings'};
 function hideSubs() {
-  ['view-remote', 'view-macro', 'view-schedule'].forEach(id =>
+  ['view-remote', 'view-auto', 'view-macro', 'view-schedule'].forEach(id =>
     document.getElementById(id).classList.add('hidden'));
 }
 function showTab(tab) {
@@ -1227,13 +1235,11 @@ function showTab(tab) {
   document.getElementById('usb-badge').classList.toggle('hidden', tab === 'ir');
   if (tab === 'ir') renderTiles();
   if (tab === 'smart') renderHomes();
-  if (tab === 'auto') renderAuto();
   if (tab === 'settings') fillSettingsDynamic();
 }
 document.querySelectorAll('#tabbar .tab').forEach(b => {
   b.querySelector('.tic').innerHTML =
-    b.dataset.tab === 'ir' ? IC.remote : b.dataset.tab === 'smart' ? IC.home :
-    b.dataset.tab === 'auto' ? IC.clock : IC.sliders;
+    b.dataset.tab === 'ir' ? IC.remote : b.dataset.tab === 'smart' ? IC.home : IC.sliders;
   b.addEventListener('click', () => showTab(b.dataset.tab));
 });
 
@@ -1801,6 +1807,18 @@ function todayStr() {
          '-' + String(d.getDate()).padStart(2, '0');
 }
 
+function showAuto() {
+  Object.values(VIEWS).forEach(id => document.getElementById(id).classList.add('hidden'));
+  hideSubs();
+  const v = document.getElementById('view-auto');
+  v.classList.remove('hidden'); restartAnim(v);
+  document.getElementById('usb-badge').classList.remove('hidden');
+  renderAuto();
+}
+document.getElementById('auto-back-btn').addEventListener('click', () => showTab('smart'));
+document.getElementById('auto-entry').addEventListener('click', () => showAuto());
+document.querySelector('#auto-entry .chev').innerHTML = IC.right;
+
 function getMacro(name) { return (state.macros || []).find(m => m.name === name); }
 function stepLabel(st) {
   return st.type === 'delay' ? 'Chờ ' + st.seconds + ' giây'
@@ -1914,7 +1932,7 @@ function showMacro(name) {
 }
 function renderMacroEditor() {
   const m = getMacro(currentMacro);
-  if (!m) { showTab('auto'); return; }
+  if (!m) { showAuto(); return; }
   document.getElementById('macro-title').textContent = m.name;
   document.getElementById('macro-sub').textContent =
     m.steps.length + ' bước — chạy theo thứ tự từ trên xuống';
@@ -1991,7 +2009,7 @@ document.getElementById('step-add-delay').addEventListener('click', async () => 
   toast(res.msg, res.ok ? 'ok' : 'err');
   if (res.ok) { await refresh(); renderMacroEditor(); }
 });
-document.getElementById('macro-back-btn').addEventListener('click', () => showTab('auto'));
+document.getElementById('macro-back-btn').addEventListener('click', () => showAuto());
 document.getElementById('macro-run-btn').addEventListener('click', async () => {
   const res = await api('/api/run_macro', {name: currentMacro});
   toast(res.msg, res.ok ? 'ok' : 'err');
@@ -2007,7 +2025,7 @@ document.getElementById('macro-delete-btn').addEventListener('click', async () =
   if (!confirm('Xóa macro "' + currentMacro + '"? Các hẹn giờ trỏ vào macro này cũng bị xóa.')) return;
   const res = await api('/api/delete_macro', {name: currentMacro});
   toast(res.msg, res.ok ? 'ok' : 'err');
-  if (res.ok) { await refresh(); showTab('auto'); }
+  if (res.ok) { await refresh(); showAuto(); }
 });
 
 // ---------- Màn hình thêm Hẹn giờ ----------
@@ -2077,7 +2095,7 @@ document.getElementById('sched-repeat').addEventListener('change', e => {
   document.getElementById('sched-date-row').classList.toggle('hidden',
     e.target.value !== 'once');
 });
-document.getElementById('sched-back-btn').addEventListener('click', () => showTab('auto'));
+document.getElementById('sched-back-btn').addEventListener('click', () => showAuto());
 document.getElementById('sched-save-btn').addEventListener('click', async () => {
   const kind = document.getElementById('sched-kind').value;
   const time = document.getElementById('sched-time').value;
@@ -2105,7 +2123,7 @@ document.getElementById('sched-save-btn').addEventListener('click', async () => 
   }
   const res = await api('/api/create_schedule', body);
   toast(res.msg, res.ok ? 'ok' : 'err');
-  if (res.ok) { await refresh(); showTab('auto'); }
+  if (res.ok) { await refresh(); showAuto(); }
 });
 
 // ---------- Trạng thái USB (tự kiểm tra mỗi 3 giây) ----------

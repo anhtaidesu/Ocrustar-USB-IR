@@ -296,6 +296,24 @@ def _short_tail(text, max_lines=4, max_chars=300):
         keep.append(s)
     return "\n".join(keep[-max_lines:])[-max_chars:]
 
+def _clean_env():
+    """
+    Môi trường sạch để gọi Python hệ thống từ trong bản EXE. EXE đóng gói
+    kèm Python riêng (3.12) và để lại biến PYTHONHOME/PYTHONPATH + thư mục
+    bundle trong PATH; Python trên máy (3.15) mà thừa hưởng chúng sẽ nạp
+    nhầm DLL python312.dll và báo 'conflicts with this version of Python'.
+    """
+    env = os.environ.copy()
+    for key in ("PYTHONHOME", "PYTHONPATH", "PYTHONEXECUTABLE"):
+        env.pop(key, None)
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass and env.get("PATH"):
+        parts = [p for p in env["PATH"].split(os.pathsep)
+                 if os.path.normcase(p) != os.path.normcase(meipass)]
+        env["PATH"] = os.pathsep.join(parts)
+    return env
+
+
 def _python_exe():
     """Python dùng để chạy driver. Khi đóng gói EXE, sys.executable là
     chính file EXE nên phải dùng Python đã cài trên máy; bình thường dùng
@@ -314,7 +332,8 @@ def run_driver(args, timeout):
         proc = subprocess.run(
             [_python_exe(), DRIVER] + args,
             capture_output=True, text=True, errors="replace",
-            timeout=timeout, cwd=SCRIPT_DIR, **_NO_WINDOW,
+            timeout=timeout, cwd=SCRIPT_DIR, env=_clean_env(),
+            **_NO_WINDOW,
         )
     except subprocess.TimeoutExpired:
         return False, "Quá thời gian chờ driver."
@@ -549,7 +568,7 @@ def diagnose_usb():
         proc = subprocess.run([exe, "-c", _DIAG_SCRIPT],
                               capture_output=True, text=True,
                               errors="replace", timeout=20, cwd=SCRIPT_DIR,
-                              **_NO_WINDOW)
+                              env=_clean_env(), **_NO_WINDOW)
     except Exception as e:
         steps.append((False, "Không chạy được Python: " + str(e)))
         return False, steps

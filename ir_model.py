@@ -549,28 +549,73 @@ print("DIAG:" + json.dumps(out))
 '''
 
 
-def diagnose_usb():
+_DIAG_MSGS = {
+    "vi": {
+        "no_python": "Không tìm thấy Python trên máy — bản EXE cần Python "
+                     "để chạy driver. Hãy cài Python từ python.org, nhớ "
+                     "tick 'Add to PATH'.",
+        "python": "Python: {exe}",
+        "run_fail": "Không chạy được Python: {err}",
+        "unreadable": "Không đọc được kết quả kiểm tra từ Python.",
+        "no_pyusb": "Chưa cài pyusb — chạy lệnh: "
+                    "pip install pyusb libusb-package",
+        "pyusb_ok": "pyusb: đã cài",
+        "libusb_fail": "libusb chưa sẵn sàng ({err}) — thử cài lại: "
+                       "pip install libusb-package",
+        "libusb_ok": "libusb: OK",
+        "dongle_ok": "Dongle: đã nhận (PID {pid}) — sẵn sàng phát/học IR.",
+        "unknown_pid": "Thấy thiết bị ELKSMART nhưng PID lạ ({pids}) — "
+                       "có thể là bản dongle khác.",
+        "no_dongle": "Chưa thấy dongle: kiểm tra cáp/cổng USB; mở Device "
+                     "Manager — nếu báo lỗi Problem 28 thì cài WinUSB "
+                     "bằng Zadig cho thiết bị VID 045C rồi cắm lại.",
+    },
+    "en": {
+        "no_python": "Python not found on this PC — the EXE needs Python "
+                     "to run the driver. Install Python from python.org "
+                     "and tick 'Add to PATH'.",
+        "python": "Python: {exe}",
+        "run_fail": "Could not run Python: {err}",
+        "unreadable": "Could not read the check result from Python.",
+        "no_pyusb": "pyusb is not installed — run: "
+                    "pip install pyusb libusb-package",
+        "pyusb_ok": "pyusb: installed",
+        "libusb_fail": "libusb is not ready ({err}) — try reinstalling: "
+                       "pip install libusb-package",
+        "libusb_ok": "libusb: OK",
+        "dongle_ok": "Dongle: detected (PID {pid}) — ready to send/learn IR.",
+        "unknown_pid": "Found an ELKSMART device but with an unknown PID "
+                       "({pids}) — it may be a different dongle model.",
+        "no_dongle": "Dongle not found: check the cable/USB port; open "
+                     "Device Manager — if it shows Problem 28, install "
+                     "WinUSB with Zadig for the VID 045C device and plug "
+                     "it in again.",
+    },
+}
+
+
+def diagnose_usb(lang="vi"):
     """
     Kiểm tra chuỗi driver bằng chính Python hệ thống (Python sẽ chạy
     ocrustar.py): có Python không, có pyusb/libusb không, dongle có được
     nhận không. Trả về (ok, [(đạt?, dòng mô tả), ...]) để GUI hiển thị.
+    lang: "vi" hoặc "en" — ngôn ngữ của các dòng mô tả.
     """
+    M = _DIAG_MSGS.get(lang, _DIAG_MSGS["vi"])
     steps = []
     if getattr(sys, "frozen", False) and not shutil.which("python") \
             and not shutil.which("py"):
-        steps.append((False, "Không tìm thấy Python trên máy — bản EXE cần "
-                             "Python để chạy driver. Hãy cài Python từ "
-                             "python.org, nhớ tick 'Add to PATH'."))
+        steps.append((False, M["no_python"]))
         return False, steps
     exe = _python_exe()
-    steps.append((True, "Python: " + exe))
+    steps.append((True, M["python"].format(exe=exe)))
     try:
         proc = subprocess.run([exe, "-c", _DIAG_SCRIPT],
                               capture_output=True, text=True,
                               errors="replace", timeout=20, cwd=SCRIPT_DIR,
                               env=_clean_env(), **_NO_WINDOW)
     except Exception as e:
-        steps.append((False, "Không chạy được Python: " + str(e)))
+        steps.append((False, M["run_fail"].format(err=e)))
         return False, steps
     info = None
     for line in (proc.stdout or "").splitlines():
@@ -580,36 +625,30 @@ def diagnose_usb():
             except Exception:
                 info = None
     if info is None:
-        steps.append((False, "Không đọc được kết quả kiểm tra từ Python."))
+        steps.append((False, M["unreadable"]))
         return False, steps
     if not info.get("pyusb"):
-        steps.append((False, "Chưa cài pyusb — chạy lệnh: "
-                             "pip install pyusb libusb-package"))
+        steps.append((False, M["no_pyusb"]))
         return False, steps
-    steps.append((True, "pyusb: đã cài"))
+    steps.append((True, M["pyusb_ok"]))
     if not info.get("backend"):
-        steps.append((False, "libusb chưa sẵn sàng ("
-                      + (info.get("error") or "không rõ lý do")
-                      + ") — thử cài lại: pip install libusb-package"))
+        steps.append((False, M["libusb_fail"].format(
+            err=info.get("error") or "?")))
         return False, steps
-    steps.append((True, "libusb: OK"))
+    steps.append((True, M["libusb_ok"]))
     pids = info.get("pids") or []
     known = [p for p in pids if p in USB_PIDS]
     if known:
-        steps.append((True, "Dongle: đã nhận (PID "
-                      + format(known[0], "04X")
-                      + ") — sẵn sàng phát/học IR."))
+        steps.append((True, M["dongle_ok"].format(
+            pid=format(known[0], "04X"))))
         return True, steps
     if pids:
-        steps.append((False, "Thấy thiết bị ELKSMART nhưng PID lạ ("
-                      + ", ".join(format(p, "04X") for p in pids)
-                      + ") — có thể là bản dongle khác."))
+        steps.append((False, M["unknown_pid"].format(
+            pids=", ".join(format(p, "04X") for p in pids))))
         return False, steps
-    steps.append((False, "Chưa thấy dongle: kiểm tra cáp/cổng USB; mở "
-                         "Device Manager — nếu báo lỗi Problem 28 thì cài "
-                         "WinUSB bằng Zadig cho thiết bị VID 045C rồi "
-                         "cắm lại."))
+    steps.append((False, M["no_dongle"]))
     return False, steps
+
 
 def port_is_free(port):
     """Thử bind thử một socket vào cổng — bind được nghĩa là cổng đang trống."""

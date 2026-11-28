@@ -11,6 +11,7 @@ import hmac
 import json
 import os
 import secrets
+import shutil
 import socket
 import subprocess
 import sys
@@ -23,7 +24,12 @@ PORT = 8765
 
 SERVER_PORT = PORT  # cổng thực tế đang chạy, main() sẽ cập nhật
 
-SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+# Khi đóng gói thành EXE (PyInstaller), dữ liệu (remotes.json) và
+# ocrustar.py nằm cạnh file EXE; chạy bằng Python thường thì cạnh file .py.
+if getattr(sys, "frozen", False):
+    SCRIPT_DIR = os.path.dirname(os.path.abspath(sys.executable))
+else:
+    SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 
 DRIVER = os.path.join(SCRIPT_DIR, "ocrustar.py")
 
@@ -281,6 +287,15 @@ def _short_tail(text, max_lines=4, max_chars=300):
         keep.append(s)
     return "\n".join(keep[-max_lines:])[-max_chars:]
 
+def _python_exe():
+    """Python dùng để chạy driver. Khi đóng gói EXE, sys.executable là
+    chính file EXE nên phải dùng Python đã cài trên máy; bình thường dùng
+    chính Python đang chạy web remote."""
+    if getattr(sys, "frozen", False):
+        return shutil.which("python") or shutil.which("py") or "python"
+    return sys.executable
+
+
 def run_driver(args, timeout):
     """Chạy ocrustar.py, trả về (ok, stdout)."""
     if not os.path.exists(DRIVER):
@@ -288,7 +303,7 @@ def run_driver(args, timeout):
                        "cùng thư mục với ocrustar.py.")
     try:
         proc = subprocess.run(
-            [sys.executable, DRIVER] + args,
+            [_python_exe(), DRIVER] + args,
             capture_output=True, text=True, errors="replace",
             timeout=timeout, cwd=SCRIPT_DIR,
         )

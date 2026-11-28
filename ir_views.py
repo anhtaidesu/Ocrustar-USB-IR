@@ -9,6 +9,7 @@ Phần CSS nằm ở style.css, phần JavaScript nằm ở app.js — cùng th�
 import math
 import os
 import struct
+import sys
 import zlib
 
 
@@ -408,7 +409,10 @@ document.getElementById('go').addEventListener('click', function () {
 """
 
 
-STATIC_DIR = os.path.dirname(os.path.abspath(__file__))
+# Khi đóng gói EXE, style.css/app.js được nhúng trong EXE (thư mục tạm
+# _MEIPASS); bình thường chúng nằm cạnh file .py này.
+STATIC_DIR = getattr(sys, "_MEIPASS",
+                     os.path.dirname(os.path.abspath(__file__)))
 _static_cache = {}
 
 

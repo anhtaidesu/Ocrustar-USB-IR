@@ -1,0 +1,32 @@
+name: Build Windows EXE (thu nghiem)
+
+on:
+  push:
+    branches: [mvc-split]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Cai PyInstaller
+        run: pip install pyinstaller
+      - name: Dong goi EXE
+        run: pyinstaller --onefile --name IRWebRemote --add-data "style.css;." --add-data "app.js;." web_remote.py
+      - name: Dang len Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: exe-thu-nghiem
+          name: "IR Web Remote - EXE thu nghiem (Windows)"
+          body: |
+            Ban dong goi thu nghiem tu nhanh mvc-split.
+            Cach dung: tai IRWebRemote.exe, dat cung thu muc voi ocrustar.py tren PC, roi chay EXE.
+            PC van can Python (kem pyusb + libusb-package) de EXE goi driver ocrustar.py.
+            File remotes.json (du lieu + cai dat) nam canh EXE.
+          files: dist/IRWebRemote.exe

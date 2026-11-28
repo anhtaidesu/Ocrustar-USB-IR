@@ -49,6 +49,13 @@ FREQ_MIN, FREQ_MAX = 20000, 60000   # khoảng tần số sóng mang hợp lệ 
 
 TIMING_COUNT_MAX = 2000             # số giá trị timing tối đa trong 1 lệnh
 
+# Bản EXE chạy dạng cửa sổ (không console): tiến trình Python con sẽ làm
+# lóe một khung đen mỗi lần được gọi nếu không ẩn cửa sổ của nó đi.
+_NO_WINDOW = ({"creationflags": subprocess.CREATE_NO_WINDOW}
+              if os.name == "nt" and hasattr(subprocess, "CREATE_NO_WINDOW")
+              else {})
+
+
 def _empty():
     return {"homes": [], "remotes": [], "settings": {},
             "macros": [], "schedules": []}
@@ -307,7 +314,7 @@ def run_driver(args, timeout):
         proc = subprocess.run(
             [_python_exe(), DRIVER] + args,
             capture_output=True, text=True, errors="replace",
-            timeout=timeout, cwd=SCRIPT_DIR,
+            timeout=timeout, cwd=SCRIPT_DIR, **_NO_WINDOW,
         )
     except subprocess.TimeoutExpired:
         return False, "Quá thời gian chờ driver."
@@ -541,7 +548,8 @@ def diagnose_usb():
     try:
         proc = subprocess.run([exe, "-c", _DIAG_SCRIPT],
                               capture_output=True, text=True,
-                              errors="replace", timeout=20, cwd=SCRIPT_DIR)
+                              errors="replace", timeout=20, cwd=SCRIPT_DIR,
+                              **_NO_WINDOW)
     except Exception as e:
         steps.append((False, "Không chạy được Python: " + str(e)))
         return False, steps

@@ -406,7 +406,7 @@ MACRO_RUNNING = set()
 _MACRO_RUN_LOCK = threading.Lock()
 
 
-def find_button(data, remote_name, button_name):
+def lookup_button(data, remote_name, button_name):
     for r in data["remotes"]:
         if r["name"] == remote_name:
             for b in r["buttons"]:
@@ -435,7 +435,7 @@ def execute_macro(data, macro):
             if step["type"] == "delay":
                 time.sleep(step["seconds"])
                 continue
-            b = find_button(data, step["remote"], step["button"])
+            b = lookup_button(data, step["remote"], step["button"])
             if not b:
                 return False, (f"Bước {i}: không tìm thấy nút "
                                f"'{step['button']}' của remote "
@@ -458,7 +458,7 @@ def _fire_schedule(sch):
         if not m:
             return False, "Macro đã hẹn không còn tồn tại."
         return execute_macro(data, m)
-    b = find_button(data, sch["remote"], sch["button"])
+    b = lookup_button(data, sch["remote"], sch["button"])
     if not b:
         return False, "Nút đã hẹn không còn tồn tại."
     return driver_send(b["timings"], b["freq"])
@@ -2943,7 +2943,7 @@ class Handler(BaseHTTPRequestHandler):
                             "msg": "Bước không hợp lệ (nút không tồn tại "
                                    "hoặc thời gian chờ ngoài khoảng "
                                    f"{DELAY_MIN}–{DELAY_MAX} giây)."})
-            elif step["type"] == "send" and not find_button(
+            elif step["type"] == "send" and not lookup_button(
                     data, step["remote"], step["button"]):
                 self._json({"ok": False,
                             "msg": "Nút đó không còn tồn tại trong remote."})
@@ -3014,7 +3014,7 @@ class Handler(BaseHTTPRequestHandler):
             if kind == "button":
                 sch["remote"] = p.get("remote") or ""
                 sch["button"] = p.get("button") or ""
-                target_ok = bool(find_button(data, sch["remote"],
+                target_ok = bool(lookup_button(data, sch["remote"],
                                              sch["button"]))
             elif kind == "macro":
                 sch["macro"] = p.get("macro") or ""

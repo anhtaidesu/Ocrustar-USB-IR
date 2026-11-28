@@ -1,0 +1,592 @@
+"""
+ir_model.py — Tầng Model của web remote IR.
+
+Chứa toàn bộ dữ liệu và logic: đọc/ghi remotes.json, kiểm tra dữ liệu,
+gọi driver ocrustar.py (học/phát IR), macro, hẹn giờ, kiểm tra USB,
+mật khẩu/token bảo vệ. Không phụ thuộc vào tầng View hay Controller.
+"""
+
+import hashlib
+import hmac
+import json
+import os
+import secrets
+import socket
+import subprocess
+import sys
+import threading
+import time
+from datetime import datetime, timedelta
+
+
+PORT = 8765
+
+SERVER_PORT = PORT  # cổng thực tế đang chạy, main() sẽ cập nhật
+
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+
+DRIVER = os.path.join(SCRIPT_DIR, "ocrustar.py")
+
+DATA_FILE = os.path.join(SCRIPT_DIR, "remotes.json")
+
+USB_LOCK = threading.Lock()  # dongle chỉ phục vụ 1 lệnh tại 1 thời điểm
+
+LEARN_MARKER = "Captured signal (paste this into --send-raw):"
+
+DATA_LOCK = threading.RLock()  # khóa mọi lần đọc/ghi remotes.json
+
+NAME_MAX = 60                       # độ dài tối đa của tên nhà / remote / nút
+
+FREQ_MIN, FREQ_MAX = 20000, 60000   # khoảng tần số sóng mang hợp lệ (Hz)
+
+TIMING_COUNT_MAX = 2000             # số giá trị timing tối đa trong 1 lệnh
+
+def _empty():
+    return {"homes": [], "remotes": [], "settings": {},
+            "macros": [], "schedules": []}
+
+def valid_timings(ts):
+    """Chuỗi timing hợp lệ: các số nguyên µs cách nhau bằng dấu phẩy."""
+    if not isinstance(ts, str) or not ts:
+        return False
+    parts = ts.split(",")
+    if not (2 <= len(parts) <= TIMING_COUNT_MAX):
+        return False
+    for x in parts:
+        if not x.isdigit():
+            return False
+        if not (10 <= int(x) <= 500000):
+            return False
+    return True
+
+def valid_freq(f):
+    return isinstance(f, int) and not isinstance(f, bool) \
+        and FREQ_MIN <= f <= FREQ_MAX
+
+def _clean_button(b):
+    """Trả về nút đã chuẩn hóa, hoặc None nếu dữ liệu nút không hợp lệ."""
+    if not isinstance(b, dict):
+        return None
+    name = b.get("name")
+    if not isinstance(name, str) or not name.strip() or len(name) > NAME_MAX:
+        return None
+    if not valid_timings(b.get("timings")):
+        return None
+    freq = b.get("freq", 38000)
+    if not valid_freq(freq):
+        freq = 38000
+    return {"name": name, "freq": freq, "timings": b["timings"]}
+
+MACRO_STEPS_MAX = 50
+
+MACROS_MAX = 30
+
+SCHEDULES_MAX = 50
+
+DELAY_MIN, DELAY_MAX = 0.5, 600   # giây chờ giữa hai bước trong macro
+
+def _clean_step(s):
+    """Chuẩn hóa một bước macro: phát một nút, hoặc chờ vài giây."""
+    if not isinstance(s, dict):
+        return None
+    if s.get("type") == "delay":
+        sec = s.get("seconds")
+        if isinstance(sec, (int, float)) and not isinstance(sec, bool) \
+                and DELAY_MIN <= sec <= DELAY_MAX:
+            return {"type": "delay", "seconds": sec}
+        return None
+    if s.get("type") == "send":
+        remote, button = s.get("remote"), s.get("button")
+        if isinstance(remote, str) and remote and len(remote) <= NAME_MAX \
+                and isinstance(button, str) and button \
+                and len(button) <= NAME_MAX:
+            return {"type": "send", "remote": remote, "button": button}
+    return None
+
+def _clean_macro(m):
+    if not isinstance(m, dict):
+        return None
+    name = m.get("name")
+    if not isinstance(name, str) or not name.strip() or len(name) > NAME_MAX:
+        return None
+    steps = []
+    for s in m.get("steps") or []:
+        cs = _clean_step(s)
+        if cs:
+            steps.append(cs)
+    return {"name": name, "steps": steps[:MACRO_STEPS_MAX]}
+
+def _clean_schedule(s):
+    if not isinstance(s, dict):
+        return None
+    sid = s.get("id")
+    if not isinstance(sid, int) or isinstance(sid, bool):
+        return None
+    t = s.get("time")
+    if not isinstance(t, str):
+        return None
+    try:
+        datetime.strptime(t, "%H:%M")
+    except ValueError:
+        return None
+    kind = s.get("kind")
+    out = {"id": sid, "kind": kind, "time": t,
+           "enabled": bool(s.get("enabled", True)),
+           "last_run": s.get("last_run") if isinstance(s.get("last_run"), str) else None,
+           "last_ok": s.get("last_ok") if isinstance(s.get("last_ok"), bool) else None}
+    if kind == "button":
+        remote, button = s.get("remote"), s.get("button")
+        if not (isinstance(remote, str) and remote
+                and isinstance(button, str) and button):
+            return None
+        out["remote"], out["button"] = remote, button
+    elif kind == "macro":
+        macro = s.get("macro")
+        if not (isinstance(macro, str) and macro):
+            return None
+        out["macro"] = macro
+    else:
+        return None
+    once = s.get("once_date")
+    if isinstance(once, str):
+        try:
+            datetime.strptime(once, "%Y-%m-%d")
+            out["once_date"] = once
+            out["days"] = []
+            return out
+        except ValueError:
+            pass
+    days = s.get("days")
+    if isinstance(days, list):
+        out["days"] = sorted({d for d in days
+                              if isinstance(d, int)
+                              and not isinstance(d, bool) and 0 <= d <= 6})
+    else:
+        out["days"] = []
+    if not out["days"]:
+        return None
+    out["once_date"] = None
+    return out
+
+def _normalize(data):
+    """Chuẩn hóa + kiểm tra schema: bỏ các mục hỏng thay vì làm sập server."""
+    if not isinstance(data.get("homes"), list):
+        data["homes"] = []
+    data["homes"] = [h for h in data["homes"]
+                     if isinstance(h, str) and h.strip()
+                     and len(h) <= NAME_MAX]
+    if not isinstance(data.get("settings"), dict):
+        data["settings"] = {}
+    remotes = []
+    for r in data.get("remotes") or []:
+        if not isinstance(r, dict):
+            continue
+        name = r.get("name")
+        if not isinstance(name, str) or not name.strip() \
+                or len(name) > NAME_MAX:
+            continue
+        home = r.get("home")
+        if home not in data["homes"]:
+            home = None
+        buttons = []
+        for b in r.get("buttons") or []:
+            cb = _clean_button(b)
+            if cb:
+                buttons.append(cb)
+        remotes.append({"name": name, "home": home, "buttons": buttons})
+    data["remotes"] = remotes
+    macros, seen_m = [], set()
+    for m in data.get("macros") or []:
+        cm = _clean_macro(m)
+        if cm and cm["name"] not in seen_m:
+            seen_m.add(cm["name"])
+            macros.append(cm)
+    data["macros"] = macros[:MACROS_MAX]
+    schedules = []
+    for s in data.get("schedules") or []:
+        cs = _clean_schedule(s)
+        if cs:
+            schedules.append(cs)
+    data["schedules"] = schedules[:SCHEDULES_MAX]
+    return data
+
+def load_data():
+    with DATA_LOCK:
+        if not os.path.exists(DATA_FILE):
+            return _empty()
+        try:
+            with open(DATA_FILE, "r", encoding="utf-8") as f:
+                raw = json.load(f)
+        except (OSError, ValueError):
+            # File hỏng: giữ lại bản sao .bad để xem lại, chạy với dữ liệu trống
+            try:
+                os.replace(DATA_FILE, DATA_FILE + ".bad")
+            except OSError:
+                pass
+            return _empty()
+        if isinstance(raw, dict) and isinstance(raw.get("remotes"), list):
+            return _normalize(raw)
+        # Chuyển đổi định dạng cũ nhất: {"buttons": [{"device",...}]}
+        if isinstance(raw, dict) and isinstance(raw.get("buttons"), list):
+            data = _empty()
+            by_name = {}
+            for b in raw["buttons"]:
+                if not isinstance(b, dict):
+                    continue
+                dev = b.get("device") or "Remote"
+                if dev not in by_name:
+                    by_name[dev] = {"name": dev, "home": None, "buttons": []}
+                    data["remotes"].append(by_name[dev])
+                cb = _clean_button({"name": b.get("name") or "Nút",
+                                    "freq": b.get("freq", 38000),
+                                    "timings": b.get("timings", "")})
+                if cb:
+                    by_name[dev]["buttons"].append(cb)
+            data = _normalize(data)
+            save_data(data)
+            return data
+        return _empty()
+
+def save_data(data):
+    """Ghi nguyên tử: ghi vào file tạm rồi thay thế, tránh file nửa vời."""
+    with DATA_LOCK:
+        tmp = DATA_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+        os.replace(tmp, DATA_FILE)
+
+def find_remote(data, name):
+    for r in data["remotes"]:
+        if r["name"] == name:
+            return r
+    return None
+
+def find_button(remote, name):
+    for b in remote["buttons"]:
+        if b["name"] == name:
+            return b
+    return None
+
+def _short_tail(text, max_lines=4, max_chars=300):
+    """Rút gọn kết quả driver khi báo lỗi: bỏ các dòng dump frame dạng
+    hex dài (dòng "[1] FF FF ..."), chỉ giữ lại dòng có ý nghĩa để
+    thông báo lỗi không phình to che hết màn hình."""
+    keep = []
+    for ln in text.splitlines():
+        s = ln.strip()
+        if not s:
+            continue
+        if s.startswith("[") and "]" in s[:6]:
+            continue
+        keep.append(s)
+    return "\n".join(keep[-max_lines:])[-max_chars:]
+
+def run_driver(args, timeout):
+    """Chạy ocrustar.py, trả về (ok, stdout)."""
+    if not os.path.exists(DRIVER):
+        return False, ("Không thấy ocrustar.py — hãy đặt web_remote.py "
+                       "cùng thư mục với ocrustar.py.")
+    try:
+        proc = subprocess.run(
+            [sys.executable, DRIVER] + args,
+            capture_output=True, text=True, errors="replace",
+            timeout=timeout, cwd=SCRIPT_DIR,
+        )
+    except subprocess.TimeoutExpired:
+        return False, "Quá thời gian chờ driver."
+    out = proc.stdout or ""
+    if proc.returncode != 0:
+        tail = _short_tail(out + "\n" + (proc.stderr or ""))
+        return False, "Driver báo lỗi: " + tail
+    return True, out
+
+def driver_learn():
+    """Học 1 nút. Trả về (ok, timings_str hoặc thông báo lỗi)."""
+    with USB_LOCK:
+        ok, out = run_driver(["--learn"], timeout=60)
+    if not ok:
+        return False, out
+    lines = out.splitlines()
+    for i, line in enumerate(lines):
+        if LEARN_MARKER in line:
+            for nxt in lines[i + 1:]:
+                nxt = nxt.strip()
+                if nxt:
+                    if valid_timings(nxt):
+                        return True, nxt
+                    break
+            break
+    return False, ("Không bắt được tín hiệu nào. Kiểm tra: remote chĩa thẳng "
+                   "vào dongle, bấm nút ngay khi bắt đầu học, pin remote còn tốt.")
+
+def driver_send(timings, freq):
+    """
+    Phát một lệnh IR. Chỉ báo thành công khi dongle có trả phản hồi
+    xác nhận sau khi phát (dòng "← ..." trong kết quả của driver) —
+    trước đây driver in "Done" vô điều kiện nên web báo "Đã phát" cả
+    khi ghi USB thất bại.
+
+    Lưu ý: tài liệu repo ghi phản hồi là FF FF FF FF, nhưng chiếc
+    EKX5S-T (PID 0132) thực tế trả "FA FA FA FA 22 01" sau khi phát
+    thành công (đã kiểm chứng: đèn vẫn bật/tắt đúng). Chấp nhận cả hai.
+    """
+    with USB_LOCK:
+        ok, out = run_driver(["--send-raw", timings, "--freq", str(freq)],
+                             timeout=30)
+    ack = any("←" in ln and ("FF FF FF FF" in ln or "FA FA FA FA" in ln)
+              for ln in out.splitlines())
+    if ack:
+        # Dongle đã trả xác nhận thì coi là phát thành công — kể cả khi
+        # driver thoát lỗi oan (bản vá đời đầu của driver chỉ nhận
+        # FF FF FF FF nên kết luận sai về phản hồi FA của máy này,
+        # trong khi lệnh thực tế đã phát và đèn đã hưởng ứng).
+        return True, "Đã phát — dongle đã xác nhận."
+    if not ok:
+        return False, out
+    return False, ("Dongle không xác nhận đã phát. Kiểm tra dongle còn "
+                   "cắm, cáp chắc chắn rồi thử lại.")
+
+MACRO_RUNNING = set()
+
+_MACRO_RUN_LOCK = threading.Lock()
+
+def lookup_button(data, remote_name, button_name):
+    for r in data["remotes"]:
+        if r["name"] == remote_name:
+            for b in r["buttons"]:
+                if b["name"] == button_name:
+                    return b
+    return None
+
+def find_macro(data, name):
+    for m in data["macros"]:
+        if m["name"] == name:
+            return m
+    return None
+
+def execute_macro(data, macro):
+    """Chạy các bước của macro theo thứ tự. Trả về (ok, msg)."""
+    name = macro["name"]
+    with _MACRO_RUN_LOCK:
+        if name in MACRO_RUNNING:
+            return False, f"Macro '{name}' đang chạy rồi."
+        MACRO_RUNNING.add(name)
+    try:
+        sent = 0
+        for i, step in enumerate(macro["steps"], 1):
+            if step["type"] == "delay":
+                time.sleep(step["seconds"])
+                continue
+            b = lookup_button(data, step["remote"], step["button"])
+            if not b:
+                return False, (f"Bước {i}: không tìm thấy nút "
+                               f"'{step['button']}' của remote "
+                               f"'{step['remote']}' (đã bị xóa/đổi tên?).")
+            ok, msg = driver_send(b["timings"], b["freq"])
+            if not ok:
+                return False, (f"Bước {i} ({step['remote']} · "
+                               f"{step['button']}): {msg}")
+            sent += 1
+        return True, f"Macro '{name}' chạy xong ({sent} lệnh đã phát)."
+    finally:
+        with _MACRO_RUN_LOCK:
+            MACRO_RUNNING.discard(name)
+
+def _fire_schedule(sch):
+    data = load_data()
+    if sch["kind"] == "macro":
+        m = find_macro(data, sch["macro"])
+        if not m:
+            return False, "Macro đã hẹn không còn tồn tại."
+        return execute_macro(data, m)
+    b = lookup_button(data, sch["remote"], sch["button"])
+    if not b:
+        return False, "Nút đã hẹn không còn tồn tại."
+    return driver_send(b["timings"], b["freq"])
+
+def _fire_and_record(sch):
+    ok, _msg = _fire_schedule(sch)
+    data = load_data()
+    for s2 in data["schedules"]:
+        if s2["id"] == sch["id"]:
+            s2["last_ok"] = ok
+    save_data(data)
+
+def scheduler_loop():
+    """Mỗi 20 giây: hẹn giờ nào đến hạn thì phát (trong luồng riêng)."""
+    while True:
+        try:
+            now = datetime.now()
+            stamp = now.strftime("%Y-%m-%d %H:%M")
+            for sch in load_data()["schedules"]:
+                if not sch["enabled"] or sch.get("last_run") == stamp:
+                    continue
+                if sch["time"] != now.strftime("%H:%M"):
+                    continue
+                if sch.get("once_date"):
+                    if sch["once_date"] != now.strftime("%Y-%m-%d"):
+                        continue
+                elif now.weekday() not in sch["days"]:
+                    continue
+                # Đánh dấu đã chạy TRƯỚC khi phát để không phát trùng
+                # nếu vòng kiểm tra sau rơi vào cùng một phút.
+                data = load_data()
+                for s2 in data["schedules"]:
+                    if s2["id"] == sch["id"]:
+                        s2["last_run"] = stamp
+                        if s2.get("once_date"):
+                            s2["enabled"] = False
+                save_data(data)
+                threading.Thread(target=_fire_and_record, args=(sch,),
+                                 daemon=True).start()
+        except Exception:
+            pass
+        time.sleep(20)
+
+USB_VID = 0x045C  # ELKSMART
+
+USB_PIDS = [0x02AA, 0x0132, 0x014A, 0x0134, 0x0195,
+            0x0184, 0x0130, 0x0189, 0x018F, 0x0131, 0x0133]
+
+def check_usb():
+    """
+    Kiểm tra dongle có đang cắm vào PC không. Chỉ liệt kê thiết bị USB,
+    không mở dongle nên không ảnh hưởng tới driver.
+    Trả về {"state": "connected" | "disconnected" | "error", "msg": ...}
+    """
+    try:
+        import usb.core
+    except ImportError:
+        return {"state": "error", "msg": "PC chưa cài pyusb"}
+    backend = None
+    try:
+        import libusb_package
+        backend = libusb_package.get_libusb1_backend()
+    except Exception:
+        backend = None
+    try:
+        devs = list(usb.core.find(find_all=True, idVendor=USB_VID,
+                                  backend=backend))
+    except Exception:
+        return {"state": "error", "msg": "Không kiểm tra được USB"}
+    for d in devs:
+        if d.idProduct in USB_PIDS:
+            return {"state": "connected",
+                    "msg": f"Đã kết nối dongle (PID {d.idProduct:04X})"}
+    if devs:
+        return {"state": "connected",
+                "msg": "Đã kết nối thiết bị ELKSMART",
+                "pid": f"{devs[0].idProduct:04X}"}
+    return {"state": "disconnected", "msg": "Chưa cắm dongle"}
+
+def port_is_free(port):
+    """Thử bind thử một socket vào cổng — bind được nghĩa là cổng đang trống."""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        sock.bind(("0.0.0.0", port))
+        return True
+    except OSError:
+        return False
+    finally:
+        sock.close()
+
+def get_saved_port():
+    """Cổng đã lưu trong remotes.json (mục settings), mặc định 8765."""
+    try:
+        p = int(load_data().get("settings", {}).get("port") or PORT)
+    except (TypeError, ValueError):
+        return PORT
+    return p if 1024 <= p <= 65535 else PORT
+
+PW_ITERATIONS = 200_000
+
+SESSION_DAYS = 30
+
+_login_fails = {}          # ip -> [số lần sai, mốc hết khóa]
+
+_login_lock = threading.Lock()
+
+def pw_hash(password):
+    salt = secrets.token_bytes(16)
+    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt,
+                             PW_ITERATIONS)
+    return f"pbkdf2${PW_ITERATIONS}${salt.hex()}${dk.hex()}"
+
+def pw_verify(password, stored):
+    try:
+        algo, iters, salt_hex, hash_hex = stored.split("$")
+        if algo != "pbkdf2":
+            return False
+        dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"),
+                                 bytes.fromhex(salt_hex), int(iters))
+        return hmac.compare_digest(dk.hex(), hash_hex)
+    except (ValueError, AttributeError):
+        return False
+
+def get_pw_hash():
+    try:
+        return load_data().get("settings", {}).get("pw") or ""
+    except Exception:
+        return ""
+
+def make_session_value(pw_stored):
+    exp = int(time.time()) + SESSION_DAYS * 86400
+    sig = hmac.new(pw_stored.encode("utf-8"), str(exp).encode("utf-8"),
+                   hashlib.sha256).hexdigest()
+    return f"{exp}.{sig}"
+
+def session_value_valid(value, pw_stored):
+    try:
+        exp_s, sig = value.split(".", 1)
+        exp = int(exp_s)
+    except (ValueError, AttributeError):
+        return False
+    if exp < int(time.time()):
+        return False
+    expect = hmac.new(pw_stored.encode("utf-8"), str(exp).encode("utf-8"),
+                      hashlib.sha256).hexdigest()
+    return hmac.compare_digest(sig, expect)
+
+def login_locked_seconds(ip):
+    with _login_lock:
+        _count, until = _login_fails.get(ip, (0, 0))
+        left = int(until - time.time())
+        return left if left > 0 else 0
+
+def login_failed(ip):
+    with _login_lock:
+        count, _until = _login_fails.get(ip, (0, 0))
+        count += 1
+        if count >= 5:
+            _login_fails[ip] = (0, time.time() + 300)
+        else:
+            _login_fails[ip] = (count, 0)
+
+def login_succeeded(ip):
+    with _login_lock:
+        _login_fails.pop(ip, None)
+
+def is_private_ip(ip):
+    """True nếu là địa chỉ máy này / mạng LAN nhà (không phải internet)."""
+    if ip in ("127.0.0.1", "::1", "localhost"):
+        return True
+    parts = ip.split(".")
+    if len(parts) == 4:
+        try:
+            a, b = int(parts[0]), int(parts[1])
+        except ValueError:
+            return False
+        return (a == 10 or (a == 172 and 16 <= b <= 31)
+                or (a == 192 and b == 168) or (a == 169 and b == 254))
+    return ip.startswith("fe80:") or ip.startswith("fd")
+
+def lan_ip():
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("8.8.8.8", 80))
+        ip = s.getsockname()[0]
+        s.close()
+        return ip
+    except OSError:
+        return "127.0.0.1"

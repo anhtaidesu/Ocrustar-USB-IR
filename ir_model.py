@@ -24,14 +24,16 @@ PORT = 8765
 
 SERVER_PORT = PORT  # cổng thực tế đang chạy, main() sẽ cập nhật
 
-# Khi đóng gói thành EXE (PyInstaller), dữ liệu (remotes.json) và
-# ocrustar.py nằm cạnh file EXE; chạy bằng Python thường thì cạnh file .py.
+# Khi đóng gói thành EXE (PyInstaller), dữ liệu (remotes.json) nằm cạnh
+# file EXE, còn ocrustar.py được gói bên trong EXE (thư mục tạm _MEIPASS);
+# chạy bằng Python thường thì cả hai nằm cạnh file .py này.
 if getattr(sys, "frozen", False):
     SCRIPT_DIR = os.path.dirname(os.path.abspath(sys.executable))
+    DRIVER = os.path.join(getattr(sys, "_MEIPASS", SCRIPT_DIR),
+                          "ocrustar.py")
 else:
     SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-
-DRIVER = os.path.join(SCRIPT_DIR, "ocrustar.py")
+    DRIVER = os.path.join(SCRIPT_DIR, "ocrustar.py")
 
 DATA_FILE = os.path.join(SCRIPT_DIR, "remotes.json")
 

@@ -44,6 +44,7 @@ import sys
 import threading
 import time
 import zlib
+from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -72,7 +73,8 @@ TIMING_COUNT_MAX = 2000             # số giá trị timing tối đa trong 1 l
 
 
 def _empty():
-    return {"homes": [], "remotes": [], "settings": {}}
+    return {"homes": [], "remotes": [], "settings": {},
+            "macros": [], "schedules": []}
 
 
 def valid_timings(ts):
@@ -110,6 +112,98 @@ def _clean_button(b):
     return {"name": name, "freq": freq, "timings": b["timings"]}
 
 
+MACRO_STEPS_MAX = 50
+MACROS_MAX = 30
+SCHEDULES_MAX = 50
+DELAY_MIN, DELAY_MAX = 0.5, 600   # giây chờ giữa hai bước trong macro
+
+
+def _clean_step(s):
+    """Chuẩn hóa một bước macro: phát một nút, hoặc chờ vài giây."""
+    if not isinstance(s, dict):
+        return None
+    if s.get("type") == "delay":
+        sec = s.get("seconds")
+        if isinstance(sec, (int, float)) and not isinstance(sec, bool) \
+                and DELAY_MIN <= sec <= DELAY_MAX:
+            return {"type": "delay", "seconds": sec}
+        return None
+    if s.get("type") == "send":
+        remote, button = s.get("remote"), s.get("button")
+        if isinstance(remote, str) and remote and len(remote) <= NAME_MAX \
+                and isinstance(button, str) and button \
+                and len(button) <= NAME_MAX:
+            return {"type": "send", "remote": remote, "button": button}
+    return None
+
+
+def _clean_macro(m):
+    if not isinstance(m, dict):
+        return None
+    name = m.get("name")
+    if not isinstance(name, str) or not name.strip() or len(name) > NAME_MAX:
+        return None
+    steps = []
+    for s in m.get("steps") or []:
+        cs = _clean_step(s)
+        if cs:
+            steps.append(cs)
+    return {"name": name, "steps": steps[:MACRO_STEPS_MAX]}
+
+
+def _clean_schedule(s):
+    if not isinstance(s, dict):
+        return None
+    sid = s.get("id")
+    if not isinstance(sid, int) or isinstance(sid, bool):
+        return None
+    t = s.get("time")
+    if not isinstance(t, str):
+        return None
+    try:
+        datetime.strptime(t, "%H:%M")
+    except ValueError:
+        return None
+    kind = s.get("kind")
+    out = {"id": sid, "kind": kind, "time": t,
+           "enabled": bool(s.get("enabled", True)),
+           "last_run": s.get("last_run") if isinstance(s.get("last_run"), str) else None,
+           "last_ok": s.get("last_ok") if isinstance(s.get("last_ok"), bool) else None}
+    if kind == "button":
+        remote, button = s.get("remote"), s.get("button")
+        if not (isinstance(remote, str) and remote
+                and isinstance(button, str) and button):
+            return None
+        out["remote"], out["button"] = remote, button
+    elif kind == "macro":
+        macro = s.get("macro")
+        if not (isinstance(macro, str) and macro):
+            return None
+        out["macro"] = macro
+    else:
+        return None
+    once = s.get("once_date")
+    if isinstance(once, str):
+        try:
+            datetime.strptime(once, "%Y-%m-%d")
+            out["once_date"] = once
+            out["days"] = []
+            return out
+        except ValueError:
+            pass
+    days = s.get("days")
+    if isinstance(days, list):
+        out["days"] = sorted({d for d in days
+                              if isinstance(d, int)
+                              and not isinstance(d, bool) and 0 <= d <= 6})
+    else:
+        out["days"] = []
+    if not out["days"]:
+        return None
+    out["once_date"] = None
+    return out
+
+
 def _normalize(data):
     """Chuẩn hóa + kiểm tra schema: bỏ các mục hỏng thay vì làm sập server."""
     if not isinstance(data.get("homes"), list):
@@ -137,6 +231,19 @@ def _normalize(data):
                 buttons.append(cb)
         remotes.append({"name": name, "home": home, "buttons": buttons})
     data["remotes"] = remotes
+    macros, seen_m = [], set()
+    for m in data.get("macros") or []:
+        cm = _clean_macro(m)
+        if cm and cm["name"] not in seen_m:
+            seen_m.add(cm["name"])
+            macros.append(cm)
+    data["macros"] = macros[:MACROS_MAX]
+    schedules = []
+    for s in data.get("schedules") or []:
+        cs = _clean_schedule(s)
+        if cs:
+            schedules.append(cs)
+    data["schedules"] = schedules[:SCHEDULES_MAX]
     return data
 
 
@@ -286,6 +393,116 @@ def driver_send(timings, freq):
         return False, out
     return False, ("Dongle không xác nhận đã phát. Kiểm tra dongle còn "
                    "cắm, cáp chắc chắn rồi thử lại.")
+
+
+# ---------------------------------------------------------------------------
+# Macro & hẹn giờ
+# - Macro: danh sách bước chạy nối tiếp — phát một nút, hoặc chờ vài giây.
+# - Hẹn giờ: đến giờ đã hẹn thì phát một nút hoặc chạy một macro. Luồng
+#   scheduler kiểm tra mỗi 20 giây; chỉ chạy khi chương trình đang mở.
+# ---------------------------------------------------------------------------
+
+MACRO_RUNNING = set()
+_MACRO_RUN_LOCK = threading.Lock()
+
+
+def find_button(data, remote_name, button_name):
+    for r in data["remotes"]:
+        if r["name"] == remote_name:
+            for b in r["buttons"]:
+                if b["name"] == button_name:
+                    return b
+    return None
+
+
+def find_macro(data, name):
+    for m in data["macros"]:
+        if m["name"] == name:
+            return m
+    return None
+
+
+def execute_macro(data, macro):
+    """Chạy các bước của macro theo thứ tự. Trả về (ok, msg)."""
+    name = macro["name"]
+    with _MACRO_RUN_LOCK:
+        if name in MACRO_RUNNING:
+            return False, f"Macro '{name}' đang chạy rồi."
+        MACRO_RUNNING.add(name)
+    try:
+        sent = 0
+        for i, step in enumerate(macro["steps"], 1):
+            if step["type"] == "delay":
+                time.sleep(step["seconds"])
+                continue
+            b = find_button(data, step["remote"], step["button"])
+            if not b:
+                return False, (f"Bước {i}: không tìm thấy nút "
+                               f"'{step['button']}' của remote "
+                               f"'{step['remote']}' (đã bị xóa/đổi tên?).")
+            ok, msg = driver_send(b["timings"], b["freq"])
+            if not ok:
+                return False, (f"Bước {i} ({step['remote']} · "
+                               f"{step['button']}): {msg}")
+            sent += 1
+        return True, f"Macro '{name}' chạy xong ({sent} lệnh đã phát)."
+    finally:
+        with _MACRO_RUN_LOCK:
+            MACRO_RUNNING.discard(name)
+
+
+def _fire_schedule(sch):
+    data = load_data()
+    if sch["kind"] == "macro":
+        m = find_macro(data, sch["macro"])
+        if not m:
+            return False, "Macro đã hẹn không còn tồn tại."
+        return execute_macro(data, m)
+    b = find_button(data, sch["remote"], sch["button"])
+    if not b:
+        return False, "Nút đã hẹn không còn tồn tại."
+    return driver_send(b["timings"], b["freq"])
+
+
+def _fire_and_record(sch):
+    ok, _msg = _fire_schedule(sch)
+    data = load_data()
+    for s2 in data["schedules"]:
+        if s2["id"] == sch["id"]:
+            s2["last_ok"] = ok
+    save_data(data)
+
+
+def scheduler_loop():
+    """Mỗi 20 giây: hẹn giờ nào đến hạn thì phát (trong luồng riêng)."""
+    while True:
+        try:
+            now = datetime.now()
+            stamp = now.strftime("%Y-%m-%d %H:%M")
+            for sch in load_data()["schedules"]:
+                if not sch["enabled"] or sch.get("last_run") == stamp:
+                    continue
+                if sch["time"] != now.strftime("%H:%M"):
+                    continue
+                if sch.get("once_date"):
+                    if sch["once_date"] != now.strftime("%Y-%m-%d"):
+                        continue
+                elif now.weekday() not in sch["days"]:
+                    continue
+                # Đánh dấu đã chạy TRƯỚC khi phát để không phát trùng
+                # nếu vòng kiểm tra sau rơi vào cùng một phút.
+                data = load_data()
+                for s2 in data["schedules"]:
+                    if s2["id"] == sch["id"]:
+                        s2["last_run"] = stamp
+                        if s2.get("once_date"):
+                            s2["enabled"] = False
+                save_data(data)
+                threading.Thread(target=_fire_and_record, args=(sch,),
+                                 daemon=True).start()
+        except Exception:
+            pass
+        time.sleep(20)
 
 
 # ---------------------------------------------------------------------------
@@ -525,6 +742,9 @@ PAGE = r"""<!DOCTYPE html>
   .srow .chev svg { width: 18px; height: 18px; stroke: var(--muted); display: block; }
   .srow .chev { display: flex; transition: transform .25s ease; }
   .srow.open .chev { transform: rotate(90deg); }
+  .dchip { padding: 8px 13px; border-radius: 999px; font-size: 14px; }
+  .dchip.on { background: linear-gradient(135deg, #6a5cff, #00c2ff);
+              color: #fff; font-weight: 600; }
   .spanel { animation: viewIn .25s ease both; }
   .stiles { display: grid; grid-template-columns: 1fr 1fr; gap: 11px; margin-top: 14px; }
   .stile { background: var(--card); border: 1px solid var(--card-border);
@@ -544,7 +764,7 @@ PAGE = r"""<!DOCTYPE html>
   select option { color: #111; }
   /* Màn hình remote: chừa trống phía trên cho huy hiệu USB nổi ở góc
      phải, kẻo nó che mất nút Chỉnh sửa ở hàng trên cùng */
-  #view-remote { padding-top: calc(38px + env(safe-area-inset-top)); }
+  #view-remote, #view-macro, #view-schedule { padding-top: calc(38px + env(safe-area-inset-top)); }
   .topbar { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
   .topbar .grow { flex: 1; }
   .empty { color: var(--muted); font-size: 14px; padding: 6px 0; }
@@ -771,6 +991,7 @@ PAGE = r"""<!DOCTYPE html>
       <li>Học nút: trong màn hình sửa của remote, nhập tên nút rồi bấm <b>Bắt đầu học</b>, chĩa remote thật vào dongle và bấm nút cần học.</li>
       <li>Điều khiển: mở remote, chạm vào nút là lệnh được phát qua dongle. Điện thoại và PC phải cùng mạng Wi-Fi.</li>
       <li>Nhóm theo nhà: ở tab Nhà thông minh, tạo nhà rồi bấm <b>Thêm điều khiển</b> để đưa các remote đã học vào nhà đó. Mỗi remote chỉ thuộc một nhà — muốn chuyển nhà thì bỏ ra khỏi nhà cũ trước.</li>
+      <li>Tự động hoá: ở tab <b>Tự động</b>, tạo macro để ghép nhiều lệnh chạy nối tiếp (ví dụ: bật TV → chờ 2 giây → mở điều hòa), và đặt hẹn giờ để app tự phát lệnh vào giờ đã chọn. Hẹn giờ chỉ chạy khi chương trình đang mở trên PC.</li>
     </ol>
     <p>Nếu trạng thái cứ báo đỏ: kiểm tra dongle đã cắm chặt chưa và đã ép driver WinUSB bằng Zadig cho "Smart IR Blaster" chưa.</p>
   </div>
@@ -793,11 +1014,95 @@ PAGE = r"""<!DOCTYPE html>
   </div>
 </div>
 
+<!-- ===== TAB: Tự động hoá (Macro & Hẹn giờ) ===== -->
+<div id="tab-auto" class="view hidden">
+  <h1>Tự động hoá</h1>
+  <div class="sub">Macro chạy nhiều lệnh nối tiếp, hẹn giờ tự phát lệnh khi đến giờ</div>
+  <h2>Macro</h2>
+  <div id="macro-list"></div>
+  <div class="card" style="margin-top:12px">
+    <label>Tên macro mới (ví dụ: Xem phim, Đi ngủ, Buổi sáng)</label>
+    <input id="new-macro-name" placeholder="Xem phim">
+    <button class="primary" id="create-macro-btn" style="width:100%; margin-top:12px">Tạo macro</button>
+    <div class="sub" style="margin:8px 0 0">Tạo xong sẽ vào màn hình sửa để ghép các bước: phát nút của các remote theo thứ tự, chèn bước chờ ở giữa.</div>
+  </div>
+  <h2>Hẹn giờ</h2>
+  <div id="schedule-list"></div>
+  <button class="primary" id="add-schedule-btn" style="width:100%; margin-top:12px">+ Thêm hẹn giờ</button>
+  <div class="sub" style="margin-top:8px">Hẹn giờ chỉ chạy khi chương trình web remote đang mở trên PC.</div>
+</div>
+
+<!-- ===== Màn hình sửa một Macro ===== -->
+<div id="view-macro" class="view hidden">
+  <div class="topbar">
+    <button id="macro-back-btn">‹ Tự động hoá</button>
+    <div class="grow"></div>
+    <button id="macro-run-btn">Chạy macro</button>
+  </div>
+  <h1 id="macro-title"></h1>
+  <div class="sub" id="macro-sub"></div>
+  <div id="macro-steps"></div>
+  <h2>Thêm bước</h2>
+  <div class="card">
+    <label>Phát nút của remote</label>
+    <select id="step-remote"></select>
+    <select id="step-button"></select>
+    <button id="step-add-send" style="width:100%; margin-top:10px">Thêm bước phát lệnh</button>
+    <label style="margin-top:16px">Hoặc chờ giữa hai lệnh (giây)</label>
+    <input id="step-delay" type="number" min="1" max="600" step="1" value="2">
+    <button id="step-add-delay" style="width:100%; margin-top:10px">Thêm bước chờ</button>
+  </div>
+  <h2>Macro này</h2>
+  <div class="card">
+    <div style="display:flex; gap:8px; flex-wrap:wrap">
+      <button id="macro-rename-btn">Đổi tên macro</button>
+      <button class="danger" id="macro-delete-btn">Xóa macro này</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== Màn hình thêm Hẹn giờ ===== -->
+<div id="view-schedule" class="view hidden">
+  <div class="topbar">
+    <button id="sched-back-btn">‹ Tự động hoá</button>
+  </div>
+  <h1>Thêm hẹn giờ</h1>
+  <div class="sub">Đến giờ đã hẹn, app tự phát lệnh đã chọn</div>
+  <div class="card">
+    <label>Phát cái gì</label>
+    <select id="sched-kind">
+      <option value="button">Một nút của remote</option>
+      <option value="macro">Một macro</option>
+    </select>
+    <div id="sched-button-pick">
+      <label>Remote</label>
+      <select id="sched-remote"></select>
+      <label>Nút</label>
+      <select id="sched-button"></select>
+    </div>
+    <div id="sched-macro-pick" class="hidden">
+      <label>Macro</label>
+      <select id="sched-macro"></select>
+    </div>
+    <label>Giờ phát</label>
+    <input id="sched-time" type="time">
+    <label>Lặp lại</label>
+    <select id="sched-repeat">
+      <option value="once">Chỉ một lần</option>
+      <option value="daily">Hằng ngày</option>
+      <option value="custom">Chọn thứ…</option>
+    </select>
+    <div id="sched-days" class="hidden" style="margin-top:10px; display:flex; gap:6px; flex-wrap:wrap"></div>
+    <button class="primary" id="sched-save-btn" style="width:100%; margin-top:14px">Lưu hẹn giờ</button>
+  </div>
+</div>
+
 <!-- ===== Thanh tab dưới ===== -->
 <nav id="tabbar">
   <div class="tabs-in">
     <button class="tab active" data-tab="ir"><span class="tic"></span><span>Điều khiển IR</span></button>
     <button class="tab" data-tab="smart"><span class="tic"></span><span>Nhà thông minh</span></button>
+    <button class="tab" data-tab="auto"><span class="tic"></span><span>Tự động</span></button>
     <button class="tab" data-tab="settings"><span class="tic"></span><span>Cài đặt</span></button>
   </div>
 </nav>
@@ -837,6 +1142,7 @@ const IC = {
   mail: svgIcon('<rect x="2" y="4" width="20" height="16" rx="2"/><polyline points="22,6 12,13 2,6"/>'),
   dot: svgIcon('<circle cx="12" cy="12" r="4"/>'),
   sun: svgIcon('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'),
+  clock: svgIcon('<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>'),
   moon: svgIcon('<path d="M20 13.5A8.5 8.5 0 1 1 10.5 4 6.8 6.8 0 0 0 20 13.5z"/>')
 };
 function iconFor(name) {
@@ -873,7 +1179,7 @@ function remoteIconFor(name) {
 }
 
 // ---------- Trạng thái & API ----------
-let state = {homes: [], remotes: []};
+let state = {homes: [], remotes: [], macros: [], schedules: []};
 let currentTab = 'ir';
 let current = null;      // remote đang mở
 let editing = false;
@@ -901,11 +1207,15 @@ function getRemote(name) { return state.remotes.find(r => r.name === name); }
 function restartAnim(el) { el.classList.remove('view'); void el.offsetWidth; el.classList.add('view'); }
 
 // ---------- Điều hướng tab ----------
-const VIEWS = {ir: 'tab-ir', smart: 'tab-smart', settings: 'tab-settings'};
+const VIEWS = {ir: 'tab-ir', smart: 'tab-smart', auto: 'tab-auto', settings: 'tab-settings'};
+function hideSubs() {
+  ['view-remote', 'view-macro', 'view-schedule'].forEach(id =>
+    document.getElementById(id).classList.add('hidden'));
+}
 function showTab(tab) {
   currentTab = tab; current = null;
   Object.values(VIEWS).forEach(id => document.getElementById(id).classList.add('hidden'));
-  document.getElementById('view-remote').classList.add('hidden');
+  hideSubs();
   const v = document.getElementById(VIEWS[tab]);
   v.classList.remove('hidden'); restartAnim(v);
   document.querySelectorAll('#tabbar .tab').forEach(b =>
@@ -913,11 +1223,13 @@ function showTab(tab) {
   document.getElementById('usb-badge').classList.toggle('hidden', tab === 'ir');
   if (tab === 'ir') renderTiles();
   if (tab === 'smart') renderHomes();
+  if (tab === 'auto') renderAuto();
   if (tab === 'settings') fillSettingsDynamic();
 }
 document.querySelectorAll('#tabbar .tab').forEach(b => {
   b.querySelector('.tic').innerHTML =
-    b.dataset.tab === 'ir' ? IC.remote : b.dataset.tab === 'smart' ? IC.home : IC.sliders;
+    b.dataset.tab === 'ir' ? IC.remote : b.dataset.tab === 'smart' ? IC.home :
+    b.dataset.tab === 'auto' ? IC.clock : IC.sliders;
   b.addEventListener('click', () => showTab(b.dataset.tab));
 });
 
@@ -1005,6 +1317,7 @@ document.getElementById('create-btn').addEventListener('click', async () => {
 function showRemote(name, edit) {
   current = name; editing = edit;
   Object.values(VIEWS).forEach(id => document.getElementById(id).classList.add('hidden'));
+  hideSubs();
   const v = document.getElementById('view-remote');
   v.classList.remove('hidden'); restartAnim(v);
   document.getElementById('usb-badge').classList.remove('hidden');
@@ -1473,6 +1786,301 @@ function renderSettings() {
     toast('Mục này đang phát triển — sẽ hoàn thiện khi đóng gói app Windows.', '');
   });
 }
+
+// ---------- TAB Tự động hoá: Macro & Hẹn giờ ----------
+let currentMacro = null;
+let schedDays = new Set();
+const DAY_LABELS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']; // T2 = 0 ... CN = 6
+
+function getMacro(name) { return (state.macros || []).find(m => m.name === name); }
+function stepLabel(st) {
+  return st.type === 'delay' ? 'Chờ ' + st.seconds + ' giây'
+                             : 'Phát: ' + st.remote + ' · ' + st.button;
+}
+function schedTargetLabel(s) {
+  return s.kind === 'macro' ? 'Macro: ' + s.macro : s.remote + ' · ' + s.button;
+}
+function schedRepeatLabel(s) {
+  if (s.once_date) return 'Một lần · ' + s.once_date;
+  if (s.days && s.days.length === 7) return 'Hằng ngày';
+  return (s.days || []).map(d => DAY_LABELS[d]).join(' ');
+}
+function renderAuto() {
+  const ml = document.getElementById('macro-list');
+  ml.innerHTML = '';
+  if (!(state.macros || []).length) {
+    const d = document.createElement('div');
+    d.className = 'empty';
+    d.textContent = 'Chưa có macro nào — tạo macro để chạy nhiều lệnh nối tiếp bằng một chạm.';
+    ml.appendChild(d);
+  }
+  (state.macros || []).forEach(m => {
+    const row = document.createElement('div');
+    row.className = 'srow';
+    const g = document.createElement('div');
+    g.className = 'grow';
+    const b = document.createElement('b'); b.textContent = m.name;
+    const sub = document.createElement('div');
+    sub.className = 'sub'; sub.style.margin = '2px 0 0';
+    sub.textContent = m.steps.length + ' bước';
+    g.appendChild(b); g.appendChild(sub);
+    const run = document.createElement('button');
+    run.textContent = 'Chạy';
+    run.addEventListener('click', async () => {
+      const res = await api('/api/run_macro', {name: m.name});
+      toast(res.msg, res.ok ? 'ok' : 'err');
+    });
+    const edit = document.createElement('button');
+    edit.textContent = 'Sửa';
+    edit.addEventListener('click', () => showMacro(m.name));
+    row.appendChild(g); row.appendChild(run); row.appendChild(edit);
+    ml.appendChild(row);
+  });
+  const sl = document.getElementById('schedule-list');
+  sl.innerHTML = '';
+  if (!(state.schedules || []).length) {
+    const d = document.createElement('div');
+    d.className = 'empty';
+    d.textContent = 'Chưa có hẹn giờ nào.';
+    sl.appendChild(d);
+  }
+  (state.schedules || []).forEach(s => {
+    const row = document.createElement('div');
+    row.className = 'srow';
+    const g = document.createElement('div');
+    g.className = 'grow';
+    const title = document.createElement('div');
+    const tb = document.createElement('b');
+    tb.style.fontSize = '17px'; tb.textContent = s.time + ' ';
+    const tt = document.createElement('span');
+    tt.textContent = schedTargetLabel(s);
+    title.appendChild(tb); title.appendChild(tt);
+    const sub = document.createElement('div');
+    sub.className = 'sub'; sub.style.margin = '2px 0 0';
+    sub.textContent = schedRepeatLabel(s) +
+      (s.last_run ? ' · Đã chạy ' + s.last_run +
+        (s.last_ok === true ? ' ✓' : s.last_ok === false ? ' ✗' : '') : '');
+    g.appendChild(title); g.appendChild(sub);
+    const tg = document.createElement('input');
+    tg.type = 'checkbox'; tg.checked = !!s.enabled;
+    tg.style.width = '26px'; tg.style.height = '26px'; tg.style.flex = 'none';
+    tg.addEventListener('change', async () => {
+      const res = await api('/api/toggle_schedule', {id: s.id, enabled: tg.checked});
+      toast(res.msg, res.ok ? 'ok' : 'err');
+      if (!res.ok) tg.checked = !tg.checked;
+    });
+    const del = document.createElement('button');
+    del.className = 'danger'; del.textContent = 'Xóa';
+    del.addEventListener('click', async () => {
+      if (!confirm('Xóa hẹn giờ ' + s.time + ' — ' + schedTargetLabel(s) + '?')) return;
+      const res = await api('/api/delete_schedule', {id: s.id});
+      toast(res.msg, res.ok ? 'ok' : 'err');
+      if (res.ok) { await refresh(); renderAuto(); }
+    });
+    row.appendChild(g); row.appendChild(tg); row.appendChild(del);
+    sl.appendChild(row);
+  });
+}
+document.getElementById('create-macro-btn').addEventListener('click', async () => {
+  const name = document.getElementById('new-macro-name').value.trim();
+  if (!name) { toast('Nhập tên macro trước đã.', 'err'); return; }
+  const res = await api('/api/create_macro', {name});
+  toast(res.msg, res.ok ? 'ok' : 'err');
+  if (res.ok) {
+    document.getElementById('new-macro-name').value = '';
+    await refresh(); showMacro(name);
+  }
+});
+document.getElementById('add-schedule-btn').addEventListener('click', () => showScheduleNew());
+
+// ---------- Màn hình sửa Macro ----------
+function showMacro(name) {
+  currentMacro = name;
+  Object.values(VIEWS).forEach(id => document.getElementById(id).classList.add('hidden'));
+  hideSubs();
+  const v = document.getElementById('view-macro');
+  v.classList.remove('hidden'); restartAnim(v);
+  document.getElementById('usb-badge').classList.remove('hidden');
+  renderMacroEditor();
+}
+function renderMacroEditor() {
+  const m = getMacro(currentMacro);
+  if (!m) { showTab('auto'); return; }
+  document.getElementById('macro-title').textContent = m.name;
+  document.getElementById('macro-sub').textContent =
+    m.steps.length + ' bước — chạy theo thứ tự từ trên xuống';
+  const box = document.getElementById('macro-steps');
+  box.innerHTML = '';
+  if (!m.steps.length) {
+    const d = document.createElement('div');
+    d.className = 'empty';
+    d.textContent = 'Chưa có bước nào — thêm bước phát lệnh hoặc bước chờ ở dưới.';
+    box.appendChild(d);
+  }
+  m.steps.forEach((st, i) => {
+    const row = document.createElement('div');
+    row.className = 'srow';
+    const g = document.createElement('div');
+    g.className = 'grow'; g.textContent = (i + 1) + '. ' + stepLabel(st);
+    const up = document.createElement('button');
+    up.textContent = '↑'; up.disabled = i === 0;
+    up.addEventListener('click', () => macroMove(i, -1));
+    const dn = document.createElement('button');
+    dn.textContent = '↓'; dn.disabled = i === m.steps.length - 1;
+    dn.addEventListener('click', () => macroMove(i, 1));
+    const del = document.createElement('button');
+    del.className = 'danger'; del.textContent = '✕';
+    del.addEventListener('click', async () => {
+      const res = await api('/api/macro_del_step', {macro: currentMacro, index: i});
+      toast(res.msg, res.ok ? 'ok' : 'err');
+      if (res.ok) { await refresh(); renderMacroEditor(); }
+    });
+    row.appendChild(g); row.appendChild(up); row.appendChild(dn); row.appendChild(del);
+    box.appendChild(row);
+  });
+  fillStepSelects();
+}
+async function macroMove(i, dir) {
+  const res = await api('/api/macro_move_step', {macro: currentMacro, index: i, dir});
+  if (res.ok) { await refresh(); renderMacroEditor(); } else toast(res.msg, 'err');
+}
+function fillStepSelects() {
+  const rs = document.getElementById('step-remote');
+  const prev = rs.value;
+  rs.innerHTML = '';
+  state.remotes.forEach(r => {
+    const o = document.createElement('option');
+    o.value = r.name; o.textContent = r.name; rs.appendChild(o);
+  });
+  if (prev && getRemote(prev)) rs.value = prev;
+  fillStepButtons();
+}
+function fillStepButtons() {
+  const bs = document.getElementById('step-button');
+  bs.innerHTML = '';
+  const rm = getRemote(document.getElementById('step-remote').value);
+  (rm ? rm.buttons : []).forEach(b => {
+    const o = document.createElement('option');
+    o.value = b.name; o.textContent = b.name; bs.appendChild(o);
+  });
+}
+document.getElementById('step-remote').addEventListener('change', fillStepButtons);
+document.getElementById('step-add-send').addEventListener('click', async () => {
+  const remote = document.getElementById('step-remote').value;
+  const button = document.getElementById('step-button').value;
+  if (!remote || !button) { toast('Chưa có remote/nút nào để thêm.', 'err'); return; }
+  const res = await api('/api/macro_add_step',
+    {macro: currentMacro, step: {type: 'send', remote, button}});
+  toast(res.msg, res.ok ? 'ok' : 'err');
+  if (res.ok) { await refresh(); renderMacroEditor(); }
+});
+document.getElementById('step-add-delay').addEventListener('click', async () => {
+  const sec = parseFloat(document.getElementById('step-delay').value);
+  if (!sec) { toast('Nhập số giây chờ trước đã.', 'err'); return; }
+  const res = await api('/api/macro_add_step',
+    {macro: currentMacro, step: {type: 'delay', seconds: sec}});
+  toast(res.msg, res.ok ? 'ok' : 'err');
+  if (res.ok) { await refresh(); renderMacroEditor(); }
+});
+document.getElementById('macro-back-btn').addEventListener('click', () => showTab('auto'));
+document.getElementById('macro-run-btn').addEventListener('click', async () => {
+  const res = await api('/api/run_macro', {name: currentMacro});
+  toast(res.msg, res.ok ? 'ok' : 'err');
+});
+document.getElementById('macro-rename-btn').addEventListener('click', async () => {
+  const nn = prompt('Tên mới cho macro:', currentMacro);
+  if (!nn || !nn.trim() || nn.trim() === currentMacro) return;
+  const res = await api('/api/rename_macro', {name: currentMacro, new_name: nn.trim()});
+  toast(res.msg, res.ok ? 'ok' : 'err');
+  if (res.ok) { currentMacro = nn.trim(); await refresh(); renderMacroEditor(); }
+});
+document.getElementById('macro-delete-btn').addEventListener('click', async () => {
+  if (!confirm('Xóa macro "' + currentMacro + '"? Các hẹn giờ trỏ vào macro này cũng bị xóa.')) return;
+  const res = await api('/api/delete_macro', {name: currentMacro});
+  toast(res.msg, res.ok ? 'ok' : 'err');
+  if (res.ok) { await refresh(); showTab('auto'); }
+});
+
+// ---------- Màn hình thêm Hẹn giờ ----------
+function showScheduleNew() {
+  Object.values(VIEWS).forEach(id => document.getElementById(id).classList.add('hidden'));
+  hideSubs();
+  const v = document.getElementById('view-schedule');
+  v.classList.remove('hidden'); restartAnim(v);
+  document.getElementById('usb-badge').classList.remove('hidden');
+  fillScheduleSelects();
+  schedDays = new Set([0, 1, 2, 3, 4]);
+  const days = document.getElementById('sched-days');
+  days.innerHTML = '';
+  DAY_LABELS.forEach((lb, d) => {
+    const c = document.createElement('button');
+    c.type = 'button';
+    c.className = 'dchip' + (schedDays.has(d) ? ' on' : '');
+    c.textContent = lb;
+    c.addEventListener('click', () => {
+      if (schedDays.has(d)) schedDays.delete(d); else schedDays.add(d);
+      c.classList.toggle('on', schedDays.has(d));
+    });
+    days.appendChild(c);
+  });
+}
+function fillScheduleSelects() {
+  const rs = document.getElementById('sched-remote');
+  rs.innerHTML = '';
+  state.remotes.forEach(r => {
+    const o = document.createElement('option');
+    o.value = r.name; o.textContent = r.name; rs.appendChild(o);
+  });
+  fillScheduleButtons();
+  const ms = document.getElementById('sched-macro');
+  ms.innerHTML = '';
+  (state.macros || []).forEach(m => {
+    const o = document.createElement('option');
+    o.value = m.name; o.textContent = m.name; ms.appendChild(o);
+  });
+}
+function fillScheduleButtons() {
+  const bs = document.getElementById('sched-button');
+  bs.innerHTML = '';
+  const rm = getRemote(document.getElementById('sched-remote').value);
+  (rm ? rm.buttons : []).forEach(b => {
+    const o = document.createElement('option');
+    o.value = b.name; o.textContent = b.name; bs.appendChild(o);
+  });
+}
+document.getElementById('sched-remote').addEventListener('change', fillScheduleButtons);
+document.getElementById('sched-kind').addEventListener('change', e => {
+  const isBtn = e.target.value === 'button';
+  document.getElementById('sched-button-pick').classList.toggle('hidden', !isBtn);
+  document.getElementById('sched-macro-pick').classList.toggle('hidden', isBtn);
+});
+document.getElementById('sched-repeat').addEventListener('change', e => {
+  document.getElementById('sched-days').classList.toggle('hidden',
+    e.target.value !== 'custom');
+});
+document.getElementById('sched-back-btn').addEventListener('click', () => showTab('auto'));
+document.getElementById('sched-save-btn').addEventListener('click', async () => {
+  const kind = document.getElementById('sched-kind').value;
+  const time = document.getElementById('sched-time').value;
+  const repeat = document.getElementById('sched-repeat').value;
+  if (!time) { toast('Chọn giờ hẹn trước đã.', 'err'); return; }
+  const body = {kind, time, repeat, days: [...schedDays]};
+  if (kind === 'button') {
+    body.remote = document.getElementById('sched-remote').value;
+    body.button = document.getElementById('sched-button').value;
+    if (!body.remote || !body.button) {
+      toast('Chưa có remote/nút nào để hẹn.', 'err'); return;
+    }
+  } else {
+    body.macro = document.getElementById('sched-macro').value;
+    if (!body.macro) {
+      toast('Chưa có macro nào để hẹn — tạo macro trước đã.', 'err'); return;
+    }
+  }
+  const res = await api('/api/create_schedule', body);
+  toast(res.msg, res.ok ? 'ok' : 'err');
+  if (res.ok) { await refresh(); showTab('auto'); }
+});
 
 // ---------- Trạng thái USB (tự kiểm tra mỗi 3 giây) ----------
 async function pollUsb() {
@@ -2274,6 +2882,207 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 self._json({"ok": False, "msg": "Hành động không hợp lệ."})
 
+        elif self.path == "/api/create_macro":
+            name = (p.get("name") or "").strip()
+            if not name:
+                self._json({"ok": False, "msg": "Tên macro trống."})
+            elif len(name) > NAME_MAX:
+                self._json({"ok": False,
+                            "msg": f"Tên quá dài (tối đa {NAME_MAX} ký tự)."})
+            elif find_macro(data, name):
+                self._json({"ok": False, "msg": f"Đã có macro tên '{name}' rồi."})
+            elif len(data["macros"]) >= MACROS_MAX:
+                self._json({"ok": False, "msg": "Đã đạt số macro tối đa."})
+            else:
+                data["macros"].append({"name": name, "steps": []})
+                save_data(data)
+                self._json({"ok": True, "msg": f"Đã tạo macro '{name}'."})
+
+        elif self.path == "/api/delete_macro":
+            name = p.get("name") or ""
+            if not find_macro(data, name):
+                self._json({"ok": False, "msg": "Không tìm thấy macro này."})
+            else:
+                data["macros"] = [m for m in data["macros"]
+                                  if m["name"] != name]
+                n_sch = len(data["schedules"])
+                data["schedules"] = [
+                    s for s in data["schedules"]
+                    if not (s["kind"] == "macro" and s.get("macro") == name)]
+                save_data(data)
+                extra = (f" Đã xóa kèm {n_sch - len(data['schedules'])} "
+                         "hẹn giờ trỏ vào macro này."
+                         if len(data["schedules"]) < n_sch else "")
+                self._json({"ok": True,
+                            "msg": f"Đã xóa macro '{name}'.{extra}"})
+
+        elif self.path == "/api/rename_macro":
+            name = p.get("name") or ""
+            new = (p.get("new_name") or "").strip()
+            if not find_macro(data, name):
+                self._json({"ok": False, "msg": "Không tìm thấy macro này."})
+            elif not new or len(new) > NAME_MAX:
+                self._json({"ok": False, "msg": "Tên mới không hợp lệ."})
+            elif new != name and find_macro(data, new):
+                self._json({"ok": False, "msg": f"Đã có macro tên '{new}' rồi."})
+            else:
+                find_macro(data, name)["name"] = new
+                for s in data["schedules"]:
+                    if s["kind"] == "macro" and s.get("macro") == name:
+                        s["macro"] = new
+                save_data(data)
+                self._json({"ok": True, "msg": f"Đã đổi tên macro thành '{new}'."})
+
+        elif self.path == "/api/macro_add_step":
+            m = find_macro(data, p.get("macro") or "")
+            step = _clean_step(p.get("step") or {})
+            if not m:
+                self._json({"ok": False, "msg": "Không tìm thấy macro này."})
+            elif step is None:
+                self._json({"ok": False,
+                            "msg": "Bước không hợp lệ (nút không tồn tại "
+                                   "hoặc thời gian chờ ngoài khoảng "
+                                   f"{DELAY_MIN}–{DELAY_MAX} giây)."})
+            elif step["type"] == "send" and not find_button(
+                    data, step["remote"], step["button"]):
+                self._json({"ok": False,
+                            "msg": "Nút đó không còn tồn tại trong remote."})
+            elif len(m["steps"]) >= MACRO_STEPS_MAX:
+                self._json({"ok": False, "msg": "Macro đã đạt số bước tối đa."})
+            else:
+                m["steps"].append(step)
+                save_data(data)
+                self._json({"ok": True, "msg": "Đã thêm bước."})
+
+        elif self.path == "/api/macro_del_step":
+            m = find_macro(data, p.get("macro") or "")
+            idx = p.get("index")
+            if not m:
+                self._json({"ok": False, "msg": "Không tìm thấy macro này."})
+            elif not isinstance(idx, int) or isinstance(idx, bool) \
+                    or not (0 <= idx < len(m["steps"])):
+                self._json({"ok": False, "msg": "Bước không tồn tại."})
+            else:
+                m["steps"].pop(idx)
+                save_data(data)
+                self._json({"ok": True, "msg": "Đã xóa bước."})
+
+        elif self.path == "/api/macro_move_step":
+            m = find_macro(data, p.get("macro") or "")
+            idx, d = p.get("index"), p.get("dir")
+            if not m:
+                self._json({"ok": False, "msg": "Không tìm thấy macro này."})
+            elif not isinstance(idx, int) or isinstance(idx, bool) \
+                    or d not in (-1, 1) \
+                    or not (0 <= idx < len(m["steps"])) \
+                    or not (0 <= idx + d < len(m["steps"])):
+                self._json({"ok": False, "msg": "Không di chuyển được bước này."})
+            else:
+                m["steps"][idx], m["steps"][idx + d] = \
+                    m["steps"][idx + d], m["steps"][idx]
+                save_data(data)
+                self._json({"ok": True, "msg": "Đã di chuyển bước."})
+
+        elif self.path == "/api/run_macro":
+            m = find_macro(data, p.get("name") or "")
+            if not m:
+                self._json({"ok": False, "msg": "Không tìm thấy macro này."})
+            elif not m["steps"]:
+                self._json({"ok": False,
+                            "msg": "Macro chưa có bước nào — thêm bước trước đã."})
+            else:
+                def _bg(name=m["name"]):
+                    d = load_data()
+                    mm = find_macro(d, name)
+                    if mm:
+                        execute_macro(d, mm)
+                threading.Thread(target=_bg, daemon=True).start()
+                self._json({"ok": True,
+                            "msg": f"Đang chạy macro '{m['name']}'..."})
+
+        elif self.path == "/api/create_schedule":
+            kind = p.get("kind")
+            t = p.get("time") or ""
+            try:
+                due = datetime.strptime(t, "%H:%M")
+                time_ok = True
+            except (ValueError, TypeError):
+                time_ok = False
+            target_ok = True
+            sch = {"kind": kind, "time": t, "enabled": True,
+                   "last_run": None, "last_ok": None}
+            if kind == "button":
+                sch["remote"] = p.get("remote") or ""
+                sch["button"] = p.get("button") or ""
+                target_ok = bool(find_button(data, sch["remote"],
+                                             sch["button"]))
+            elif kind == "macro":
+                sch["macro"] = p.get("macro") or ""
+                target_ok = bool(find_macro(data, sch["macro"]))
+            else:
+                target_ok = False
+            repeat = p.get("repeat") or "once"
+            if repeat == "daily":
+                sch["days"] = [0, 1, 2, 3, 4, 5, 6]
+                sch["once_date"] = None
+            elif repeat == "custom":
+                days = p.get("days")
+                sch["days"] = sorted({d for d in days if isinstance(d, int)
+                                      and not isinstance(d, bool)
+                                      and 0 <= d <= 6}) \
+                    if isinstance(days, list) else []
+                sch["once_date"] = None
+            else:
+                repeat = "once"
+                sch["days"] = []
+                now = datetime.now()
+                fire_day = now.date()
+                if (due.hour, due.minute) <= (now.hour, now.minute):
+                    fire_day = fire_day + timedelta(days=1)
+                sch["once_date"] = fire_day.isoformat()
+            if not time_ok:
+                self._json({"ok": False, "msg": "Giờ hẹn không hợp lệ."})
+            elif not target_ok:
+                self._json({"ok": False,
+                            "msg": "Nút/macro đã chọn không còn tồn tại."})
+            elif repeat == "custom" and not sch["days"]:
+                self._json({"ok": False,
+                            "msg": "Chọn ít nhất một thứ trong tuần."})
+            elif len(data["schedules"]) >= SCHEDULES_MAX:
+                self._json({"ok": False, "msg": "Đã đạt số hẹn giờ tối đa."})
+            else:
+                sch["id"] = max([s["id"] for s in data["schedules"]],
+                                default=0) + 1
+                data["schedules"].append(sch)
+                save_data(data)
+                when = (f"ngày {sch['once_date']}" if sch["once_date"]
+                        else "theo các thứ đã chọn")
+                self._json({"ok": True,
+                            "msg": f"Đã thêm hẹn giờ {t} ({when})."})
+
+        elif self.path == "/api/delete_schedule":
+            sid = p.get("id")
+            if not any(s["id"] == sid for s in data["schedules"]):
+                self._json({"ok": False, "msg": "Không tìm thấy hẹn giờ này."})
+            else:
+                data["schedules"] = [s for s in data["schedules"]
+                                     if s["id"] != sid]
+                save_data(data)
+                self._json({"ok": True, "msg": "Đã xóa hẹn giờ."})
+
+        elif self.path == "/api/toggle_schedule":
+            sid = p.get("id")
+            target = next((s for s in data["schedules"] if s["id"] == sid),
+                          None)
+            if not target:
+                self._json({"ok": False, "msg": "Không tìm thấy hẹn giờ này."})
+            else:
+                target["enabled"] = bool(p.get("enabled"))
+                save_data(data)
+                self._json({"ok": True,
+                            "msg": "Đã " + ("bật" if target["enabled"]
+                                            else "tắt") + " hẹn giờ."})
+
         elif self.path == "/api/set_password":
             stored = data["settings"].get("pw") or ""
             current = p.get("current") or ""
@@ -2398,6 +3207,7 @@ def main():
             print("      python web_remote.py --set-password")
     except Exception:
         pass
+    threading.Thread(target=scheduler_loop, daemon=True).start()
     print("  Bấm Ctrl+C để tắt.")
     print("=" * 56)
     try:

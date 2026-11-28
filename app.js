@@ -74,6 +74,25 @@ let editing = false;
 let filterHome = undefined;  // undefined = xem tất cả; null = chưa phân nhóm; "tên nhà"
 let toastTimer = null;
 
+// Hiệu ứng Sakuga VFX (MIT © Justin Finkelman) khi phát IR thành công:
+// nổ tia + vòng sóng ngay giữa nút vừa bấm. Thư viện tự tắt khi người dùng
+// bật prefers-reduced-motion; lỗi hiệu ứng không ảnh hưởng việc phát IR.
+let _skThemed = false;
+function sakugaBurst(el) {
+  try {
+    const fx = window.SakugaFX;
+    if (!fx || fx.calm || !el) return;
+    if (!_skThemed && fx.P) {
+      fx.P.accent = '#22d3ee'; fx.P.line = '#0e7490'; fx.P.shade = '#a5f3fc';
+      _skThemed = true;
+    }
+    const r = el.getBoundingClientRect();
+    const x = r.left + r.width / 2, y = r.top + r.height / 2;
+    fx.burst(x, y, {r: Math.max(34, r.width * 0.62)});
+    fx.ring(x, y, {rx: r.width * 0.55, ry: r.width * 0.3});
+  } catch (e) { /* hiệu ứng lỗi thì bỏ qua */ }
+}
+
 function toast(msg, kind, sticky) {
   const t = document.getElementById('toast');
   t.textContent = msg;
@@ -234,7 +253,7 @@ function renderRemote() {
     el.addEventListener('click', async () => {
       el.classList.remove('sent', 'errb');
       const res = await api('/api/send', {remote: current, name: b.name});
-      if (res.ok) { el.classList.add('sent'); toast('Đã phát: ' + b.name, 'ok'); }
+      if (res.ok) { el.classList.add('sent'); toast('Đã phát: ' + b.name, 'ok'); sakugaBurst(el); }
       else { el.classList.add('errb'); toast(res.msg, 'err'); }
       setTimeout(() => el.classList.remove('sent', 'errb'), 700);
     });

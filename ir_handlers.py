@@ -155,7 +155,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Set-Cookie", "ir_token=; Path=/; Max-Age=0")
             self.send_header("Content-Length", "0")
             self.end_headers()
-        elif path in ("/style.css", "/app.js"):
+        elif path in ("/style.css", "/app.js", "/sakuga.js"):
             try:
                 body_s = read_static(path[1:])
             except OSError:

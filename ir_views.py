@@ -275,6 +275,7 @@ PAGE = r"""<!DOCTYPE html>
 
 <div id="toast"></div>
 
+<script src="/sakuga.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

@@ -15,18 +15,18 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Cai PyInstaller
-        run: pip install pyinstaller
+      - name: Cai PyInstaller va thu vien USB
+        run: pip install pyinstaller pyusb libusb-package
       - name: Dong goi EXE
-        run: pyinstaller --onefile --name IRWebRemote --add-data "style.css;." --add-data "app.js;." --add-data "ocrustar.py;." web_remote.py
+        run: pyinstaller --onefile --windowed --name IRWebRemote --collect-all libusb_package --add-data "style.css;." --add-data "app.js;." --add-data "ocrustar.py;." web_remote.py
       - name: Dang len Releases
         uses: softprops/action-gh-release@v2
         with:
           tag_name: exe-thu-nghiem
           name: "IR Web Remote - EXE thu nghiem (Windows)"
           body: |
-            Ban dong goi thu nghiem tu nhanh mvc-split: 1 file EXE duy nhat, driver ocrustar.py da goi ben trong.
-            Cach dung: tai IRWebRemote.exe ve bat ky thu muc nao, roi chay EXE.
+            Ban dong goi thu nghiem tu nhanh mvc-split: 1 file EXE duy nhat co giao dien cua so (GUI), driver ocrustar.py da goi ben trong.
+            Cach dung: tai IRWebRemote.exe ve bat ky thu muc nao, chay EXE - cua so GUI hien ra: xem trang thai USB, bam Kiem tra driver neu chua nhan, Bam Bat server roi dung dien thoai truy cap nhu thuong.
             PC van can Python (kem pyusb + libusb-package) de EXE goi driver.
             File remotes.json (du lieu + cai dat) nam canh EXE - nho copy remotes.json cu vao canh EXE de giu cac nut da hoc.
             Driver IR ben trong: Ocrustar-USB-IR cua deadboy18 (giay phep MIT).

@@ -496,6 +496,94 @@ def check_usb():
                 "pid": f"{devs[0].idProduct:04X}"}
     return {"state": "disconnected", "msg": "Chưa cắm dongle"}
 
+
+_DIAG_SCRIPT = r'''
+import json
+out = {"pyusb": False, "backend": False, "pids": [], "error": ""}
+try:
+    import usb.core
+    out["pyusb"] = True
+except Exception as e:
+    out["error"] = "import usb: " + str(e)
+if out["pyusb"]:
+    backend = None
+    try:
+        import libusb_package
+        backend = libusb_package.get_libusb1_backend()
+    except Exception:
+        backend = None
+    try:
+        devs = list(usb.core.find(find_all=True, idVendor=0x045C,
+                                  backend=backend))
+        out["backend"] = True
+        out["pids"] = [d.idProduct for d in devs]
+    except Exception as e:
+        out["error"] = "find: " + str(e)
+print("DIAG:" + json.dumps(out))
+'''
+
+
+def diagnose_usb():
+    """
+    Kiểm tra chuỗi driver bằng chính Python hệ thống (Python sẽ chạy
+    ocrustar.py): có Python không, có pyusb/libusb không, dongle có được
+    nhận không. Trả về (ok, [(đạt?, dòng mô tả), ...]) để GUI hiển thị.
+    """
+    steps = []
+    if getattr(sys, "frozen", False) and not shutil.which("python") \
+            and not shutil.which("py"):
+        steps.append((False, "Không tìm thấy Python trên máy — bản EXE cần "
+                             "Python để chạy driver. Hãy cài Python từ "
+                             "python.org, nhớ tick 'Add to PATH'."))
+        return False, steps
+    exe = _python_exe()
+    steps.append((True, "Python: " + exe))
+    try:
+        proc = subprocess.run([exe, "-c", _DIAG_SCRIPT],
+                              capture_output=True, text=True,
+                              errors="replace", timeout=20, cwd=SCRIPT_DIR)
+    except Exception as e:
+        steps.append((False, "Không chạy được Python: " + str(e)))
+        return False, steps
+    info = None
+    for line in (proc.stdout or "").splitlines():
+        if line.startswith("DIAG:"):
+            try:
+                info = json.loads(line[5:])
+            except Exception:
+                info = None
+    if info is None:
+        steps.append((False, "Không đọc được kết quả kiểm tra từ Python."))
+        return False, steps
+    if not info.get("pyusb"):
+        steps.append((False, "Chưa cài pyusb — chạy lệnh: "
+                             "pip install pyusb libusb-package"))
+        return False, steps
+    steps.append((True, "pyusb: đã cài"))
+    if not info.get("backend"):
+        steps.append((False, "libusb chưa sẵn sàng ("
+                      + (info.get("error") or "không rõ lý do")
+                      + ") — thử cài lại: pip install libusb-package"))
+        return False, steps
+    steps.append((True, "libusb: OK"))
+    pids = info.get("pids") or []
+    known = [p for p in pids if p in USB_PIDS]
+    if known:
+        steps.append((True, "Dongle: đã nhận (PID "
+                      + format(known[0], "04X")
+                      + ") — sẵn sàng phát/học IR."))
+        return True, steps
+    if pids:
+        steps.append((False, "Thấy thiết bị ELKSMART nhưng PID lạ ("
+                      + ", ".join(format(p, "04X") for p in pids)
+                      + ") — có thể là bản dongle khác."))
+        return False, steps
+    steps.append((False, "Chưa thấy dongle: kiểm tra cáp/cổng USB; mở "
+                         "Device Manager — nếu báo lỗi Problem 28 thì cài "
+                         "WinUSB bằng Zadig cho thiết bị VID 045C rồi "
+                         "cắm lại."))
+    return False, steps
+
 def port_is_free(port):
     """Thử bind thử một socket vào cổng — bind được nghĩa là cổng đang trống."""
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)

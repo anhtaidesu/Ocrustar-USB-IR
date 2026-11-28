@@ -5,11 +5,14 @@ Code đã được chia theo kiểu MVC:
   ir_model.py     — Model: dữ liệu, driver, macro, hẹn giờ, bảo mật
   ir_views.py     — View: khung HTML, manifest, service worker, icon
   ir_handlers.py  — Controller: xử lý request HTTP và các endpoint /api
+  ir_gui.py       — cửa sổ điều khiển trên PC (trạng thái USB, bật/tắt
+                    server, kiểm tra driver) — mở mặc định khi chạy
   style.css       — toàn bộ CSS của trang điều khiển
   app.js          — toàn bộ JavaScript của trang điều khiển
 
 Cách chạy (đặt tất cả file cùng thư mục với ocrustar.py):
-    python web_remote.py                 — mở web remote
+    python web_remote.py                 — mở cửa sổ điều khiển (GUI)
+    python web_remote.py --no-gui        — chạy server ngay trong console
     python web_remote.py --set-password  — đặt/đổi mật khẩu đăng nhập
     python web_remote.py --clear-password — xóa mật khẩu đăng nhập
 """
@@ -57,9 +60,7 @@ def cli_password():
     return False
 
 
-def main():
-    if cli_password():
-        return
+def run_console():
     if not os.path.exists(DRIVER):
         print("LỖI: Không thấy ocrustar.py trong thư mục này.")
         print("Hãy đặt web_remote.py cùng thư mục với ocrustar.py rồi chạy lại.")
@@ -98,6 +99,19 @@ def main():
         server.serve_forever()
     except KeyboardInterrupt:
         print("\nĐã tắt web remote.")
+
+
+def main():
+    if cli_password():
+        return
+    if "--no-gui" not in sys.argv:
+        try:
+            import ir_gui
+            ir_gui.launch()
+            return
+        except Exception:
+            pass  # không mở được GUI (thiếu tkinter/màn hình) -> console
+    run_console()
 
 
 if __name__ == "__main__":

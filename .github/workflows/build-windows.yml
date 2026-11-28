@@ -1,9 +1,11 @@
 name: Build Windows EXE (thu nghiem)
 
+
 on:
   push:
     branches: [mvc-split]
   workflow_dispatch:
+
 
 jobs:
   build:
@@ -18,7 +20,7 @@ jobs:
       - name: Cai PyInstaller va thu vien USB
         run: pip install pyinstaller pyusb libusb-package
       - name: Dong goi EXE
-        run: pyinstaller --onefile --windowed --name IRWebRemote --collect-all libusb_package --add-data "style.css;." --add-data "app.js;." --add-data "ocrustar.py;." web_remote.py
+        run: pyinstaller --onefile --windowed --name IRWebRemote --collect-all libusb_package --add-data "style.css;." --add-data "app.js;." --add-data "sakuga.js;." --add-data "ocrustar.py;." web_remote.py
       - name: Dang len Releases
         uses: softprops/action-gh-release@v2
         with:

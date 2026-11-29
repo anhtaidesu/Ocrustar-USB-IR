@@ -29,8 +29,35 @@ SERVER_PORT = PORT  # cổng thực tế đang chạy, main() sẽ cập nhật
 # chạy bằng Python thường thì cả hai nằm cạnh file .py này.
 if getattr(sys, "frozen", False):
     SCRIPT_DIR = os.path.dirname(os.path.abspath(sys.executable))
-    DRIVER = os.path.join(getattr(sys, "_MEIPASS", SCRIPT_DIR),
-                          "ocrustar.py")
+
+    def _extract_driver():
+        """
+        Chép ocrustar.py đóng gói trong EXE ra thư mục .ir_driver cạnh
+        EXE và chạy bản chép đó. KHÔNG chạy trực tiếp bản trong
+        _MEIPASS: thư mục đó chứa các file .pyd của Python 3.12 (vd
+        _ctypes.pyd), mà Python hệ thống (3.15) khi chạy driver sẽ thấy
+        thư mục chứa script là sys.path[0] và nạp nhầm _ctypes bản 3.12
+        → ImportError "Module use of python312.dll conflicts".
+        """
+        src = os.path.join(getattr(sys, "_MEIPASS", SCRIPT_DIR),
+                           "ocrustar.py")
+        dst = os.path.join(SCRIPT_DIR, ".ir_driver", "ocrustar.py")
+        try:
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            with open(src, "rb") as f:
+                data = f.read()
+            old = None
+            if os.path.exists(dst):
+                with open(dst, "rb") as f:
+                    old = f.read()
+            if old != data:
+                with open(dst, "wb") as f:
+                    f.write(data)
+            return dst
+        except Exception:
+            return src
+
+    DRIVER = _extract_driver()
 else:
     SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
     DRIVER = os.path.join(SCRIPT_DIR, "ocrustar.py")

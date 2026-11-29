@@ -210,6 +210,9 @@ const I18N = {
     row_advanced: 'Cài đặt nâng cao', row_privacy: 'Cài đặt quyền riêng tư',
     row_about: 'Về ứng dụng này',
     row_notify: 'Thông báo hẹn giờ',
+    row_mascot: 'Mascot Waifu',
+    panel_mascot: '<p>Mascot Waifu: <b id="mascot-status"></b></p><p style="color:var(--muted); font-size:13.5px">Cô bạn đồng hành ở mọi màn hình — mắt liếc theo trỏ chuột, vui mừng khi phát lệnh thành công. Ở trang đăng nhập, nàng sẽ che mắt khi bạn nhập mật khẩu.</p><div style="display:flex; gap:8px"><button id="mascot-on">Bật mascot</button><button id="mascot-off">Tắt mascot</button></div>',
+    mascot_on_txt: 'đang bật', mascot_off_txt: 'đang tắt', bubble_sent: ['Đã phát rồi nè~', 'Xong rồi đó!', 'Hihi, thành công~'], bubble_fail: ['Ơ, lỗi rồi...', 'Huhu, thử lại nhé'],
     panel_notify: '<p>Thông báo hệ thống khi hẹn giờ chạy: <b id="notify-status"></b></p><p style="color:var(--muted); font-size:13.5px">Bật để điện thoại/máy tính hiện popup ngay khi hẹn giờ phát lệnh. Trên iPhone cần cài trang này vào Màn hình chính (PWA) và mở app lên thì mới nhận được thông báo.</p><button id="notify-btn">Bật thông báo</button>',
     notify_on: 'đã bật', notify_off: 'chưa bật', notify_blocked: 'bị trình duyệt chặn — hãy cho phép trong cài đặt trình duyệt', notify_unsupported: 'trình duyệt này không hỗ trợ', notif_done_ok: 'Hẹn giờ {time}: đã phát {target}', notif_done_fail: 'Hẹn giờ {time}: phát {target} THẤT BẠI', notif_start: 'Hẹn giờ {time}: bắt đầu chạy {target}',
     recheck_toast: 'Đã kiểm tra lại trạng thái dongle.',
@@ -330,6 +333,9 @@ const I18N = {
     row_advanced: 'Advanced settings', row_privacy: 'Privacy settings',
     row_about: 'About this app',
     row_notify: 'Schedule notifications',
+    row_mascot: 'Waifu Mascot',
+    panel_mascot: '<p>Waifu mascot: <b id="mascot-status"></b></p><p style="color:var(--muted); font-size:13.5px">Your companion on every screen — her eyes follow your cursor and she celebrates successful sends. On the sign-in page she covers her eyes while you type your password.</p><div style="display:flex; gap:8px"><button id="mascot-on">Turn on</button><button id="mascot-off">Turn off</button></div>',
+    mascot_on_txt: 'on', mascot_off_txt: 'off', bubble_sent: ['Sent it~', 'Done!', 'Hehe, it worked~'], bubble_fail: ['Oh no, it failed...', 'Oops — try again'],
     panel_notify: '<p>System notification when a schedule fires: <b id="notify-status"></b></p><p style="color:var(--muted); font-size:13.5px">Turn this on to get a popup the moment a schedule sends its command. On iPhone, install this page to the Home Screen (PWA) and keep the app open to receive notifications.</p><button id="notify-btn">Enable notifications</button>',
     notify_on: 'on', notify_off: 'off', notify_blocked: 'blocked by the browser — allow it in the browser settings', notify_unsupported: 'not supported by this browser', notif_done_ok: 'Schedule {time}: sent {target}', notif_done_fail: 'Schedule {time}: FAILED to send {target}', notif_start: 'Schedule {time}: starting {target}',
     recheck_toast: 'Dongle status rechecked.',
@@ -450,6 +456,9 @@ const I18N = {
     row_advanced: '詳細設定', row_privacy: 'プライバシー設定',
     row_about: 'このアプリについて',
     row_notify: 'スケジュールの通知',
+    row_mascot: 'ワイフ・マスコット',
+    panel_mascot: '<p>ワイフ・マスコット：<b id="mascot-status"></b></p><p style="color:var(--muted); font-size:13.5px">いつもそばにいる相棒です。目がカーソルを追いかけ、送信に成功すると喜びます。ログインページでは、パスワード入力中に目を隠します。</p><div style="display:flex; gap:8px"><button id="mascot-on">オンにする</button><button id="mascot-off">オフにする</button></div>',
+    mascot_on_txt: 'オン', mascot_off_txt: 'オフ', bubble_sent: ['送ったよ〜', 'できた！', 'えへへ、成功〜'], bubble_fail: ['あれ、失敗…', 'もう一回やってみて'],
     panel_notify: '<p>スケジュール実行時のシステム通知：<b id="notify-status"></b></p><p style="color:var(--muted); font-size:13.5px">オンにすると、スケジュールがコマンドを送信した瞬間にポップアップが表示されます。iPhoneではホーム画面に追加（PWA）して、アプリを開いている必要があります。</p><button id="notify-btn">通知をオンにする</button>',
     notify_on: 'オン', notify_off: 'オフ', notify_blocked: 'ブラウザにブロックされています — ブラウザ設定で許可してください', notify_unsupported: 'このブラウザは対応していません', notif_done_ok: 'スケジュール {time}：{target} を送信しました', notif_done_fail: 'スケジュール {time}：{target} の送信に失敗しました', notif_start: 'スケジュール {time}：{target} を開始します',
     recheck_toast: 'ドングルの状態を再確認しました。',
@@ -570,6 +579,9 @@ const I18N = {
     row_advanced: '高级设置', row_privacy: '隐私设置',
     row_about: '关于此应用',
     row_notify: '定时通知',
+    row_mascot: '萌娘吉祥物',
+    panel_mascot: '<p>萌娘吉祥物：<b id="mascot-status"></b></p><p style="color:var(--muted); font-size:13.5px">陪伴你的小伙伴——眼睛会跟着光标移动，发送成功时会开心庆祝。在登录页输入密码时，她会捂住眼睛。</p><div style="display:flex; gap:8px"><button id="mascot-on">开启</button><button id="mascot-off">关闭</button></div>',
+    mascot_on_txt: '已开启', mascot_off_txt: '已关闭', bubble_sent: ['发出去了哦~', '搞定！', '嘿嘿，成功啦~'], bubble_fail: ['哎呀，失败了…', '再试一次吧'],
     panel_notify: '<p>定时执行时的系统通知：<b id="notify-status"></b></p><p style="color:var(--muted); font-size:13.5px">开启后，定时发送命令的瞬间会弹出通知。在 iPhone 上，需要将本页添加到主屏幕（PWA）并保持应用打开才能收到通知。</p><button id="notify-btn">开启通知</button>',
     notify_on: '已开启', notify_off: '未开启', notify_blocked: '被浏览器阻止 — 请在浏览器设置中允许', notify_unsupported: '此浏览器不支持', notif_done_ok: '定时 {time}：已发送 {target}', notif_done_fail: '定时 {time}：发送 {target} 失败', notif_start: '定时 {time}：开始运行 {target}',
     recheck_toast: '已重新检查加密狗状态。',
@@ -690,6 +702,9 @@ const I18N = {
     row_advanced: '고급 설정', row_privacy: '개인정보 설정',
     row_about: '이 앱 정보',
     row_notify: '예약 알림',
+    row_mascot: '와이푸 마스코트',
+    panel_mascot: '<p>와이푸 마스코트: <b id="mascot-status"></b></p><p style="color:var(--muted); font-size:13.5px">모든 화면에 함께하는 파트너예요. 눈이 커서를 따라가고, 전송에 성공하면 기뻐해요. 로그인 페이지에서는 비밀번호를 입력할 때 눈을 가려요.</p><div style="display:flex; gap:8px"><button id="mascot-on">켜기</button><button id="mascot-off">끄기</button></div>',
+    mascot_on_txt: '켜짐', mascot_off_txt: '꺼짐', bubble_sent: ['보냈어~', '완료!', '히히, 성공~'], bubble_fail: ['어라, 실패했어…', '다시 해보자'],
     panel_notify: '<p>예약 실행 시 시스템 알림: <b id="notify-status"></b></p><p style="color:var(--muted); font-size:13.5px">켜면 예약이 명령을 보내는 순간 팝업이 뜹니다. iPhone에서는 홈 화면에 추가(PWA)하고 앱을 열어 두어야 알림을 받을 수 있습니다.</p><button id="notify-btn">알림 켜기</button>',
     notify_on: '켜짐', notify_off: '꺼짐', notify_blocked: '브라우저가 차단함 — 브라우저 설정에서 허용하세요', notify_unsupported: '이 브라우저는 지원하지 않음', notif_done_ok: '예약 {time}: {target} 전송 완료', notif_done_fail: '예약 {time}: {target} 전송 실패', notif_start: '예약 {time}: {target} 시작',
     recheck_toast: '동글 상태를 다시 확인했습니다.',
@@ -921,8 +936,8 @@ function renderRemote() {
     el.addEventListener('click', async () => {
       el.classList.remove('sent', 'errb');
       const res = await api('/api/send', {remote: current, name: b.name});
-      if (res.ok) { el.classList.add('sent'); toast(tt('sent_toast', {name: b.name}), 'ok'); sakugaBurst(el); }
-      else { el.classList.add('errb'); toast(res.msg, 'err'); }
+      if (res.ok) { el.classList.add('sent'); toast(tt('sent_toast', {name: b.name}), 'ok'); sakugaBurst(el); mascotReact('happy'); }
+      else { el.classList.add('errb'); toast(res.msg, 'err'); mascotReact('sad'); }
       setTimeout(() => el.classList.remove('sent', 'errb'), 700);
     });
     grid.appendChild(el);
@@ -1160,6 +1175,7 @@ const SETTING_ROWS = [
   {labelKey: 'row_advanced', act: 'advanced'},
   {labelKey: 'row_privacy', act: 'privacy'},
   {labelKey: 'row_notify', act: 'notify'},
+  {labelKey: 'row_mascot', act: 'mascot'},
   {labelKey: 'row_about', act: 'about'}
 ];
 function buildLangPanel() {
@@ -1316,6 +1332,11 @@ function renderSettings() {
   const nb = document.getElementById('notify-btn');
   if (nb) nb.addEventListener('click', requestNotifyPermission);
   updateNotifyStatus();
+  const mon = document.getElementById('mascot-on');
+  if (mon) mon.addEventListener('click', () => { localStorage.setItem('ir-mascot', 'on'); applyMascotVisibility(); updateMascotStatus(); });
+  const moff = document.getElementById('mascot-off');
+  if (moff) moff.addEventListener('click', () => { localStorage.setItem('ir-mascot', 'off'); applyMascotVisibility(); updateMascotStatus(); });
+  updateMascotStatus();
   const lo = document.getElementById('logout-btn');
   if (lo) lo.addEventListener('click', () => { location.href = '/logout'; });
   const stIc = document.querySelector('#support-tile .ic');
@@ -1871,6 +1892,8 @@ function onScheduleEvent(evt) {
   else msg = tt('notif_done_fail', vars);
   toast(msg, evt.ok === false ? 'err' : 'ok');
   showSystemNotification(msg);
+  if (evt.phase === 'start') showMascotBubble(msg);
+  else mascotReact(evt.ok ? 'happy' : 'sad', msg);
 }
 function showSystemNotification(body) {
   try {
@@ -1897,4 +1920,95 @@ function updateNotifyStatus() {
   el.textContent = on ? t('notify_on') : t('notify_off');
 }
 
-(async () => { applyLang(); await refresh(); renderSettings(); showTab('ir'); pollUsb(); initEvents(); })();
+// ---------- Mascot Waifu ----------
+const WAIFU_SVG = `<svg class="waifu-svg" viewBox="0 0 200 212" aria-hidden="true">
+  <defs>
+    <linearGradient id="wHair" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7ee7fc"/><stop offset=".55" stop-color="#38b6cf"/><stop offset="1" stop-color="#1b8fb0"/>
+    </linearGradient>
+    <linearGradient id="wDress" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a3060"/><stop offset="1" stop-color="#1b1f42"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#wHair)" d="M100 20c-34 0-50 24-50 56 0 22 3 40 1 62l14 0c-1-18-1-34 1-48l68 0c2 14 2 30 1 48l14 0c-2-22 1-40 1-62 0-32-16-56-50-56z"/>
+  <rect x="45" y="102" width="13" height="58" rx="6.5" fill="url(#wHair)"/>
+  <rect x="142" y="102" width="13" height="58" rx="6.5" fill="url(#wHair)"/>
+  <rect x="93" y="108" width="14" height="13" rx="4" fill="#ffd9c2"/>
+  <path fill="url(#wDress)" d="M100 120c-20 0-30 10-34 30l-4 34 76 0-4-34c-4-20-14-30-34-30z"/>
+  <path fill="#eafcff" d="M86 122l14 12 14-12-5-6-9 7-9-7z"/>
+  <g transform="translate(100 143)"><path d="M0 0 L-11 -6 L-11 6 Z M0 0 L11 -6 L11 6 Z" fill="#f472b6"/><circle r="3.4" fill="#ec4899"/></g>
+  <g class="w-arm"><path fill="url(#wDress)" d="M66 128c-8 2-13 10-14 22l-1 14 12 2 3-14c1-8 3-14 6-18z"/><circle cx="57" cy="168" r="7.5" fill="#ffe9db"/></g>
+  <g class="w-arm"><path fill="url(#wDress)" d="M134 128c8 2 13 10 14 22l1 14-12 2-3-14c-1-8-3-14-6-18z"/><circle cx="143" cy="168" r="7.5" fill="#ffe9db"/></g>
+  <circle cx="66" cy="90" r="6" fill="#ffe9db"/><circle cx="134" cy="90" r="6" fill="#ffe9db"/>
+  <ellipse cx="100" cy="88" rx="34" ry="30" fill="#ffe9db"/>
+  <g class="w-eye"><ellipse cx="85" cy="92" rx="8" ry="10" fill="#ffffff"/><g class="w-pupil"><circle cx="85" cy="92" r="5.6" fill="#0e7490"/><circle cx="85" cy="92.5" r="2.8" fill="#17203a"/><circle cx="83.2" cy="89.8" r="1.7" fill="#ffffff"/><circle cx="87" cy="95" r="1" fill="#a5f3fc"/></g></g>
+  <g class="w-eye"><ellipse cx="115" cy="92" rx="8" ry="10" fill="#ffffff"/><g class="w-pupil"><circle cx="115" cy="92" r="5.6" fill="#0e7490"/><circle cx="115" cy="92.5" r="2.8" fill="#17203a"/><circle cx="113.2" cy="89.8" r="1.7" fill="#ffffff"/><circle cx="117" cy="95" r="1" fill="#a5f3fc"/></g></g>
+  <path d="M76 76q9-5 18 0 M106 76q9-5 18 0" stroke="#9a5b43" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+  <ellipse cx="76" cy="105" rx="6" ry="3.4" fill="#fda4af" opacity=".5"/>
+  <ellipse cx="124" cy="105" rx="6" ry="3.4" fill="#fda4af" opacity=".5"/>
+  <path class="w-mouth-norm" d="M94 106q6 5 12 0" stroke="#c2607a" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+  <path class="w-mouth-happy" d="M92 104q8 10 16 0q-8 3-16 0z" fill="#c2607a"/>
+  <path class="w-mouth-flat" d="M94 108h12" stroke="#c2607a" stroke-width="2.4" stroke-linecap="round"/>
+  <circle class="w-mouth-o" cx="100" cy="108" r="3" fill="#c2607a"/>
+  <path fill="url(#wHair)" d="M65 84c-2-26 14-40 35-40s37 14 35 40c-6-12-11-16-15-8-2-10-8-14-12-6-3-8-13-8-16 0-4-8-10-4-12 6-4-8-9-4-15-8z"/>
+  <path d="M100 40c-2-12 8-20 18-16" stroke="#38b6cf" stroke-width="4.5" fill="none" stroke-linecap="round"/>
+  <g transform="translate(131 50) rotate(18)"><path d="M0 0 L-12 -7 L-12 7 Z M0 0 L12 -7 L12 7 Z" fill="#f472b6"/><circle r="3.6" fill="#ec4899"/></g>
+  <g class="w-spark"><path d="M40 52l2.2 5.8 5.8 2.2-5.8 2.2L40 68l-2.2-5.8L32 60l5.8-2.2z" fill="#fde68a"/><path d="M162 74l1.8 4.6 4.6 1.8-4.6 1.8L162 87l-1.8-4.8L155.6 80.4l4.6-1.8z" fill="#fde68a"/></g>
+  <g class="w-hands">
+    <g><ellipse cx="85" cy="92" rx="13" ry="11" fill="#ffe9db" stroke="#f3c6ab"/><path d="M76 86q9-4 18 0 M75 93q10-4 20 0" stroke="#f3c6ab" stroke-width="1.6" fill="none"/></g>
+    <g><ellipse cx="115" cy="92" rx="13" ry="11" fill="#ffe9db" stroke="#f3c6ab"/><path d="M106 86q9-4 18 0 M105 93q10-4 20 0" stroke="#f3c6ab" stroke-width="1.6" fill="none"/></g>
+  </g>
+</svg>`;
+let mascotEl = null, mascotBubbleTimer = null, mascotClassTimer = null;
+function initMascot() {
+  if (mascotEl) return;
+  const d = document.createElement('div');
+  d.id = 'mascot';
+  d.className = 'waifu';
+  d.innerHTML = '<div class="bubble"></div>' + WAIFU_SVG;
+  d.addEventListener('click', () => mascotReact('happy'));
+  document.body.appendChild(d);
+  mascotEl = d;
+  applyMascotVisibility();
+  document.addEventListener('pointermove', (e) => {
+    if (!mascotEl || mascotEl.classList.contains('hidden-mascot')) return;
+    mascotEl.querySelectorAll('.w-pupil').forEach(p => {
+      const r = p.parentNode.getBoundingClientRect();
+      const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      const dx = Math.max(-2.6, Math.min(2.6, (e.clientX - cx) / 24));
+      const dy = Math.max(-2.0, Math.min(2.6, (e.clientY - cy) / 24));
+      p.setAttribute('transform', 'translate(' + dx.toFixed(1) + ' ' + dy.toFixed(1) + ')');
+    });
+  });
+}
+function applyMascotVisibility() {
+  if (!mascotEl) return;
+  mascotEl.classList.toggle('hidden-mascot', localStorage.getItem('ir-mascot') === 'off');
+}
+function showMascotBubble(text, ms) {
+  if (!mascotEl || mascotEl.classList.contains('hidden-mascot')) return;
+  const b = mascotEl.querySelector('.bubble');
+  if (!b || !text) return;
+  b.textContent = text;
+  b.classList.add('show');
+  clearTimeout(mascotBubbleTimer);
+  mascotBubbleTimer = setTimeout(() => b.classList.remove('show'), ms || 2200);
+}
+function mascotReact(kind, text) {
+  if (!mascotEl || mascotEl.classList.contains('hidden-mascot')) return;
+  mascotEl.classList.remove('happy', 'sad');
+  void mascotEl.offsetWidth;
+  mascotEl.classList.add(kind);
+  clearTimeout(mascotClassTimer);
+  mascotClassTimer = setTimeout(() => mascotEl.classList.remove('happy', 'sad'), 1000);
+  const pool = t(kind === 'happy' ? 'bubble_sent' : 'bubble_fail');
+  const line = text || (Array.isArray(pool) ? pool[Math.floor(Math.random() * pool.length)] : '');
+  if (line) showMascotBubble(line);
+}
+function updateMascotStatus() {
+  const el = document.getElementById('mascot-status');
+  if (!el) return;
+  el.textContent = t(localStorage.getItem('ir-mascot') === 'off' ? 'mascot_off_txt' : 'mascot_on_txt');
+}
+
+(async () => { applyLang(); await refresh(); renderSettings(); showTab('ir'); pollUsb(); initEvents(); initMascot(); })();

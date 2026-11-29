@@ -68,7 +68,7 @@ DATA_FILE = os.path.join(SCRIPT_DIR, "remotes.json")
 # --- Phiên bản phát hành ---
 # Bản phát hành chính thức đầu tiên: v1.0.0 (trước đó là các bản thử
 # nghiệm exe-thu-nghiem). Tăng số này mỗi khi xuất bản release mới.
-APP_VERSION = "1.0.1"
+APP_VERSION = "1.1.0"
 APP_AUTHOR = "Anh Tài (anhtaidesu)"
 
 

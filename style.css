@@ -283,3 +283,35 @@
 
   /* Hàng liên kết ở trang Hỗ trợ */
   a.linkrow { text-decoration: none; color: inherit; margin-top: 10px; }
+
+  /* ---------- Mascot Waifu ---------- */
+  .waifu { position: relative; }
+  .waifu-svg { display: block; width: 100%; height: auto; overflow: visible; animation: w-float 3.6s ease-in-out infinite; }
+  @keyframes w-float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+  .w-eye { transform-box: fill-box; transform-origin: center; animation: w-blink 4.8s infinite; }
+  @keyframes w-blink { 0%,93%,100% { transform: scaleY(1); } 96% { transform: scaleY(.06); } }
+  .waifu.cover .w-eye { animation: none; }
+  .w-hands { opacity: 0; transform: scale(.7); transform-box: fill-box; transform-origin: center; transition: opacity .18s ease, transform .18s ease; }
+  .waifu.cover .w-hands { opacity: 1; transform: scale(1); }
+  .w-arm { transition: opacity .18s ease; }
+  .waifu.cover .w-arm { opacity: .3; }
+  .w-mouth-happy, .w-mouth-o, .w-mouth-flat, .w-spark { opacity: 0; transition: opacity .15s ease; }
+  .waifu.happy .w-mouth-happy, .waifu.happy .w-spark { opacity: 1; }
+  .waifu.happy .w-mouth-norm, .waifu.sad .w-mouth-norm, .waifu.cover .w-mouth-norm { opacity: 0; }
+  .waifu.cover .w-mouth-o { opacity: 1; }
+  .waifu.sad .w-mouth-flat { opacity: 1; }
+  .waifu.happy .waifu-svg { animation: w-bounce .45s ease 2; }
+  @keyframes w-bounce { 0%,100% { transform: translateY(0); } 40% { transform: translateY(-9px); } }
+  .waifu.sad .waifu-svg { animation: w-shake .4s ease 1; }
+  @keyframes w-shake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+  @media (prefers-reduced-motion: reduce) { .waifu-svg, .w-eye { animation: none !important; } }
+  #mascot { position: fixed; right: 10px; bottom: calc(86px + env(safe-area-inset-bottom));
+            width: 92px; z-index: 60; cursor: pointer; }
+  #mascot.hidden-mascot { display: none; }
+  #mascot .bubble { position: absolute; left: 50%; bottom: calc(100% + 4px);
+            transform: translateX(-58%) translateY(4px); background: var(--badge-bg);
+            color: var(--text); border: 1px solid var(--card-border); padding: 6px 10px;
+            border-radius: 12px; font-size: 12.5px; white-space: nowrap; opacity: 0;
+            pointer-events: none; transition: opacity .2s ease, transform .2s ease;
+            backdrop-filter: blur(6px); }
+  #mascot .bubble.show { opacity: 1; transform: translateX(-58%) translateY(0); }

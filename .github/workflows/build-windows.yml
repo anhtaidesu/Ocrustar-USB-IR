@@ -1,4 +1,4 @@
-name: Build Windows EXE (thu nghiem)
+name: Build Windows EXE
 
 on:
   push:
@@ -15,19 +15,41 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Cai PyInstaller va thu vien USB
-        run: pip install pyinstaller pyusb libusb-package
-      - name: Dong goi EXE
-        run: pyinstaller --onefile --windowed --name IRWebRemote --collect-all libusb_package --add-data "style.css;." --add-data "app.js;." --add-data "sakuga.js;." --add-data "ocrustar.py;." web_remote.py
-      - name: Dang len Releases
+      - name: Đọc số phiên bản từ ir_model.py
+        shell: pwsh
+        run: |
+          $m = Select-String -Path ir_model.py -Pattern 'APP_VERSION\s*=\s*"([^"]+)"'
+          $v = $m.Matches[0].Groups[1].Value
+          echo "APP_VERSION=$v" >> $env:GITHUB_ENV
+          echo "Phiên bản: $v — build số ${{ github.run_number }}"
+      - name: Ghi số build vào build_info.txt
+        shell: pwsh
+        run: Set-Content -Path build_info.txt -Value "${{ github.run_number }}" -Encoding ascii
+      - name: Cài PyInstaller và các thư viện
+        run: pip install pyinstaller pyusb libusb-package pystray pillow
+      - name: Đóng gói EXE
+        run: pyinstaller --onefile --windowed --name IRWebRemote --collect-all libusb_package --collect-all pystray --hidden-import pystray._win32 --hidden-import PIL.Image --add-data "style.css;." --add-data "app.js;." --add-data "sakuga.js;." --add-data "ocrustar.py;." --add-data "build_info.txt;." web_remote.py
+      - name: Đăng lên Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: exe-thu-nghiem
-          name: "IR Web Remote - EXE thu nghiem (Windows)"
+          tag_name: v${{ env.APP_VERSION }}
+          name: "IR Web Remote v${{ env.APP_VERSION }} (build ${{ github.run_number }})"
           body: |
-            Ban dong goi thu nghiem tu nhanh mvc-split: 1 file EXE duy nhat co giao dien cua so (GUI), driver ocrustar.py da goi ben trong.
-            Cach dung: tai IRWebRemote.exe ve bat ky thu muc nao, chay EXE - cua so GUI hien ra: xem trang thai USB, bam Kiem tra driver neu chua nhan, Bam Bat server roi dung dien thoai truy cap nhu thuong.
-            PC van can Python (kem pyusb + libusb-package) de EXE goi driver.
-            File remotes.json (du lieu + cai dat) nam canh EXE - nho copy remotes.json cu vao canh EXE de giu cac nut da hoc.
-            Driver IR ben trong: Ocrustar-USB-IR cua deadboy18 (giay phep MIT).
+            Bản phát hành chính thức của IR Web Remote cho Windows: 1 file EXE duy nhất có giao diện cửa sổ (GUI), driver ocrustar.py đã gói sẵn bên trong.
+
+            **Có gì mới ở bản này**
+            - Tự động hoá tách thành 2 mục riêng: Macro và Hẹn giờ — mỗi mục bấm vào ra trang riêng.
+            - Hẹn giờ nay chỉnh sửa được (đổi giờ, ngày, kiểu lặp, đích phát), không cần xóa tạo lại.
+            - Trang web điều khiển đổi được ngôn ngữ: Tiếng Việt, English, 日本語, 中文, 한국어.
+            - Mục Câu hỏi đổi tên thành QnA; ô Gửi mail đổi thành trang Hỗ trợ với thông tin liên hệ của tác giả.
+            - App Windows chạy nền được: thu xuống khay hệ thống (có icon khay), cảnh báo khi thoát mà server còn chạy — thoát hẳn thì app tắt server trước.
+
+            **Cách dùng**
+            - Tải IRWebRemote.exe về bất kỳ thư mục nào rồi chạy — cửa sổ GUI hiện ra: xem trạng thái USB, bấm "Kiểm tra driver / libusb" nếu chưa nhận dongle, bấm "Bật server" rồi dùng điện thoại truy cập như thường.
+            - PC vẫn cần cài Python (kèm pyusb + libusb-package) để EXE gọi driver.
+            - File remotes.json (dữ liệu + cài đặt) nằm cạnh EXE — nhớ copy remotes.json cũ vào cạnh EXE để giữ các nút đã học.
+            - EXE chưa ký số nên lần đầu chạy Windows SmartScreen có thể cảnh báo: chọn "More info → Run anyway".
+
+            Tác giả: Anh Tài (anhtaidesu)
+            Driver IR bên trong: Ocrustar-USB-IR của deadboy18 (giấy phép MIT). Hiệu ứng Sakuga VFX của Justin Finkelman (giấy phép MIT).
           files: dist/IRWebRemote.exe

@@ -28,7 +28,7 @@ jobs:
       - name: Cài PyInstaller và các thư viện
         run: pip install pyinstaller pyusb libusb-package pystray pillow
       - name: Đóng gói EXE
-        run: pyinstaller --onefile --windowed --name IRWebRemote --collect-all libusb_package --collect-all pystray --hidden-import pystray._win32 --hidden-import PIL.Image --add-data "style.css;." --add-data "app.js;." --add-data "sakuga.js;." --add-data "ocrustar.py;." --add-data "build_info.txt;." web_remote.py
+        run: pyinstaller --onefile --windowed --name IRWebRemote --collect-all libusb_package --collect-all pystray --hidden-import pystray._win32 --hidden-import PIL.Image --add-data "style.css;." --add-data "app.js;." --add-data "sakuga.js;." --add-data "nihilux.webp;." --add-data "ocrustar.py;." --add-data "build_info.txt;." web_remote.py
       - name: Đăng lên Releases
         uses: softprops/action-gh-release@v2
         with:
@@ -38,7 +38,7 @@ jobs:
             Bản phát hành chính thức của IR Web Remote cho Windows: 1 file EXE duy nhất có giao diện cửa sổ (GUI), driver ocrustar.py đã gói sẵn bên trong.
 
             **Có gì mới ở bản này**
-            - Mascot Waifu toàn dự án: trang đăng nhập có nàng waifu mắt liếc theo trỏ chuột và che mắt khi nhập mật khẩu; trong app nàng ngồi ở góc màn hình, vui mừng khi phát lệnh thành công, buồn khi lỗi, nói chuyện qua bong bóng thoại. Tắt/bật được trong Cài đặt → Mascot Waifu.
+            - Nihilux (Honkai: Star Rail) trở thành linh vật của dự án: trang đăng nhập hiển thị ảnh anime của nàng kèm bong bóng thoại (nhập mật khẩu là nàng hứa không nhìn); trong app, mascot Nihilux ngồi ở góc màn hình — mắt liếc theo trỏ chuột, vui mừng khi phát lệnh thành công, buồn khi lỗi. Ảnh của nàng cũng xuất hiện ở mục Về ứng dụng. Tắt/bật mascot trong Cài đặt → Mascot Nihilux.
             - Form đăng nhập có nút sáng/tối đồng bộ với giao diện chính (chọn một nơi, cả hai nơi ăn theo).
             - Thông báo khi hẹn giờ chạy (từ v1.0.1): popup hệ thống trên trình duyệt + bóng khay Windows, vòng kiểm tra hẹn giờ 5 giây.
             - Tự động hoá 2 mục riêng Macro / Hẹn giờ, hẹn giờ sửa được; web 5 ngôn ngữ (Việt, English, 日本語, 中文, 한국어); mục QnA; trang Hỗ trợ; app Windows chạy nền khay hệ thống.

@@ -38,11 +38,10 @@ jobs:
             Bản phát hành chính thức của IR Web Remote cho Windows: 1 file EXE duy nhất có giao diện cửa sổ (GUI), driver ocrustar.py đã gói sẵn bên trong.
 
             **Có gì mới ở bản này**
-            - Tự động hoá tách thành 2 mục riêng: Macro và Hẹn giờ — mỗi mục bấm vào ra trang riêng.
-            - Hẹn giờ nay chỉnh sửa được (đổi giờ, ngày, kiểu lặp, đích phát), không cần xóa tạo lại.
-            - Trang web điều khiển đổi được ngôn ngữ: Tiếng Việt, English, 日本語, 中文, 한국어.
-            - Mục Câu hỏi đổi tên thành QnA; ô Gửi mail đổi thành trang Hỗ trợ với thông tin liên hệ của tác giả.
-            - App Windows chạy nền được: thu xuống khay hệ thống (có icon khay), cảnh báo khi thoát mà server còn chạy — thoát hẳn thì app tắt server trước.
+            - Mascot Waifu toàn dự án: trang đăng nhập có nàng waifu mắt liếc theo trỏ chuột và che mắt khi nhập mật khẩu; trong app nàng ngồi ở góc màn hình, vui mừng khi phát lệnh thành công, buồn khi lỗi, nói chuyện qua bong bóng thoại. Tắt/bật được trong Cài đặt → Mascot Waifu.
+            - Form đăng nhập có nút sáng/tối đồng bộ với giao diện chính (chọn một nơi, cả hai nơi ăn theo).
+            - Thông báo khi hẹn giờ chạy (từ v1.0.1): popup hệ thống trên trình duyệt + bóng khay Windows, vòng kiểm tra hẹn giờ 5 giây.
+            - Tự động hoá 2 mục riêng Macro / Hẹn giờ, hẹn giờ sửa được; web 5 ngôn ngữ (Việt, English, 日本語, 中文, 한국어); mục QnA; trang Hỗ trợ; app Windows chạy nền khay hệ thống.
 
             **Cách dùng**
             - Tải IRWebRemote.exe về bất kỳ thư mục nào rồi chạy — cửa sổ GUI hiện ra: xem trạng thái USB, bấm "Kiểm tra driver / libusb" nếu chưa nhận dongle, bấm "Bật server" rồi dùng điện thoại truy cập như thường.

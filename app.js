@@ -209,6 +209,9 @@ const I18N = {
     row_lang: 'Ngôn ngữ', row_qna: 'QnA', row_guide: 'Hướng dẫn sử dụng',
     row_advanced: 'Cài đặt nâng cao', row_privacy: 'Cài đặt quyền riêng tư',
     row_about: 'Về ứng dụng này',
+    row_notify: 'Thông báo hẹn giờ',
+    panel_notify: '<p>Thông báo hệ thống khi hẹn giờ chạy: <b id="notify-status"></b></p><p style="color:var(--muted); font-size:13.5px">Bật để điện thoại/máy tính hiện popup ngay khi hẹn giờ phát lệnh. Trên iPhone cần cài trang này vào Màn hình chính (PWA) và mở app lên thì mới nhận được thông báo.</p><button id="notify-btn">Bật thông báo</button>',
+    notify_on: 'đã bật', notify_off: 'chưa bật', notify_blocked: 'bị trình duyệt chặn — hãy cho phép trong cài đặt trình duyệt', notify_unsupported: 'trình duyệt này không hỗ trợ', notif_done_ok: 'Hẹn giờ {time}: đã phát {target}', notif_done_fail: 'Hẹn giờ {time}: phát {target} THẤT BẠI', notif_start: 'Hẹn giờ {time}: bắt đầu chạy {target}',
     recheck_toast: 'Đã kiểm tra lại trạng thái dongle.',
     enter_port: 'Nhập số cổng trước đã.', checking_port: 'Đang kiểm tra cổng {port}...',
     confirm_disable_prot: 'Tắt bảo vệ truy cập? Ai ở trong cùng mạng Wi-Fi cũng mở được trang điều khiển.',
@@ -326,6 +329,9 @@ const I18N = {
     row_lang: 'Language', row_qna: 'QnA', row_guide: 'User guide',
     row_advanced: 'Advanced settings', row_privacy: 'Privacy settings',
     row_about: 'About this app',
+    row_notify: 'Schedule notifications',
+    panel_notify: '<p>System notification when a schedule fires: <b id="notify-status"></b></p><p style="color:var(--muted); font-size:13.5px">Turn this on to get a popup the moment a schedule sends its command. On iPhone, install this page to the Home Screen (PWA) and keep the app open to receive notifications.</p><button id="notify-btn">Enable notifications</button>',
+    notify_on: 'on', notify_off: 'off', notify_blocked: 'blocked by the browser — allow it in the browser settings', notify_unsupported: 'not supported by this browser', notif_done_ok: 'Schedule {time}: sent {target}', notif_done_fail: 'Schedule {time}: FAILED to send {target}', notif_start: 'Schedule {time}: starting {target}',
     recheck_toast: 'Dongle status rechecked.',
     enter_port: 'Enter a port number first.', checking_port: 'Checking port {port}...',
     confirm_disable_prot: 'Turn off access protection? Anyone on the same Wi-Fi can open the control page.',
@@ -443,6 +449,9 @@ const I18N = {
     row_lang: '言語', row_qna: 'QnA', row_guide: '使い方ガイド',
     row_advanced: '詳細設定', row_privacy: 'プライバシー設定',
     row_about: 'このアプリについて',
+    row_notify: 'スケジュールの通知',
+    panel_notify: '<p>スケジュール実行時のシステム通知：<b id="notify-status"></b></p><p style="color:var(--muted); font-size:13.5px">オンにすると、スケジュールがコマンドを送信した瞬間にポップアップが表示されます。iPhoneではホーム画面に追加（PWA）して、アプリを開いている必要があります。</p><button id="notify-btn">通知をオンにする</button>',
+    notify_on: 'オン', notify_off: 'オフ', notify_blocked: 'ブラウザにブロックされています — ブラウザ設定で許可してください', notify_unsupported: 'このブラウザは対応していません', notif_done_ok: 'スケジュール {time}：{target} を送信しました', notif_done_fail: 'スケジュール {time}：{target} の送信に失敗しました', notif_start: 'スケジュール {time}：{target} を開始します',
     recheck_toast: 'ドングルの状態を再確認しました。',
     enter_port: '先にポート番号を入力してください。', checking_port: 'ポート {port} を確認中...',
     confirm_disable_prot: 'アクセス保護をオフにしますか？同じWi-Fi内の誰でもコントロールページを開けます。',
@@ -560,6 +569,9 @@ const I18N = {
     row_lang: '语言', row_qna: 'QnA', row_guide: '使用指南',
     row_advanced: '高级设置', row_privacy: '隐私设置',
     row_about: '关于此应用',
+    row_notify: '定时通知',
+    panel_notify: '<p>定时执行时的系统通知：<b id="notify-status"></b></p><p style="color:var(--muted); font-size:13.5px">开启后，定时发送命令的瞬间会弹出通知。在 iPhone 上，需要将本页添加到主屏幕（PWA）并保持应用打开才能收到通知。</p><button id="notify-btn">开启通知</button>',
+    notify_on: '已开启', notify_off: '未开启', notify_blocked: '被浏览器阻止 — 请在浏览器设置中允许', notify_unsupported: '此浏览器不支持', notif_done_ok: '定时 {time}：已发送 {target}', notif_done_fail: '定时 {time}：发送 {target} 失败', notif_start: '定时 {time}：开始运行 {target}',
     recheck_toast: '已重新检查加密狗状态。',
     enter_port: '请先输入端口号。', checking_port: '正在检查端口 {port}...',
     confirm_disable_prot: '关闭访问保护吗？同一 Wi-Fi 中的任何人都可以打开控制页面。',
@@ -677,6 +689,9 @@ const I18N = {
     row_lang: '언어', row_qna: 'QnA', row_guide: '사용 가이드',
     row_advanced: '고급 설정', row_privacy: '개인정보 설정',
     row_about: '이 앱 정보',
+    row_notify: '예약 알림',
+    panel_notify: '<p>예약 실행 시 시스템 알림: <b id="notify-status"></b></p><p style="color:var(--muted); font-size:13.5px">켜면 예약이 명령을 보내는 순간 팝업이 뜹니다. iPhone에서는 홈 화면에 추가(PWA)하고 앱을 열어 두어야 알림을 받을 수 있습니다.</p><button id="notify-btn">알림 켜기</button>',
+    notify_on: '켜짐', notify_off: '꺼짐', notify_blocked: '브라우저가 차단함 — 브라우저 설정에서 허용하세요', notify_unsupported: '이 브라우저는 지원하지 않음', notif_done_ok: '예약 {time}: {target} 전송 완료', notif_done_fail: '예약 {time}: {target} 전송 실패', notif_start: '예약 {time}: {target} 시작',
     recheck_toast: '동글 상태를 다시 확인했습니다.',
     enter_port: '먼저 포트 번호를 입력하세요.', checking_port: '포트 {port} 확인 중...',
     confirm_disable_prot: '접근 보호를 끌까요? 같은 Wi-Fi에 있는 누구나 제어 페이지를 열 수 있습니다.',
@@ -1144,6 +1159,7 @@ const SETTING_ROWS = [
   {labelKey: 'row_guide', act: 'guide'},
   {labelKey: 'row_advanced', act: 'advanced'},
   {labelKey: 'row_privacy', act: 'privacy'},
+  {labelKey: 'row_notify', act: 'notify'},
   {labelKey: 'row_about', act: 'about'}
 ];
 function buildLangPanel() {
@@ -1297,6 +1313,9 @@ function renderSettings() {
     toast(res.msg, res.ok ? 'ok' : 'err');
     if (res.ok) { await refresh(); fillSettingsDynamic(); }
   });
+  const nb = document.getElementById('notify-btn');
+  if (nb) nb.addEventListener('click', requestNotifyPermission);
+  updateNotifyStatus();
   const lo = document.getElementById('logout-btn');
   if (lo) lo.addEventListener('click', () => { location.href = '/logout'; });
   const stIc = document.querySelector('#support-tile .ic');
@@ -1830,4 +1849,52 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('/sw.js').catch(() => {});
 }
 
-(async () => { applyLang(); await refresh(); renderSettings(); showTab('ir'); pollUsb(); })();
+// ---------- Thông báo khi hẹn giờ chạy (SSE + Notification) ----------
+let lastEventId = 0;
+function initEvents() {
+  if (!window.EventSource) return;
+  const es = new EventSource('/api/events');
+  es.onmessage = (e) => {
+    let evt;
+    try { evt = JSON.parse(e.data); } catch (err) { return; }
+    if (!evt || evt.type !== 'schedule') return;
+    if (evt.id && evt.id <= lastEventId) return;
+    if (evt.id) lastEventId = evt.id;
+    onScheduleEvent(evt);
+  };
+}
+function onScheduleEvent(evt) {
+  const vars = {time: evt.time, target: evt.target};
+  let msg;
+  if (evt.phase === 'start') msg = tt('notif_start', vars);
+  else if (evt.ok) msg = tt('notif_done_ok', vars);
+  else msg = tt('notif_done_fail', vars);
+  toast(msg, evt.ok === false ? 'err' : 'ok');
+  showSystemNotification(msg);
+}
+function showSystemNotification(body) {
+  try {
+    if (localStorage.getItem('ir-notify') !== 'on') return;
+    if (!('Notification' in window)) return;
+    if (Notification.permission !== 'granted') return;
+    new Notification('IR Web Remote', {body: body, icon: '/icon-192.png', tag: 'ir-schedule'});
+  } catch (e) { /* bỏ qua nếu trình duyệt chặn */ }
+}
+async function requestNotifyPermission() {
+  if (!('Notification' in window)) { updateNotifyStatus(); return; }
+  try {
+    const p = await Notification.requestPermission();
+    if (p === 'granted') localStorage.setItem('ir-notify', 'on');
+  } catch (e) { /* Safari cũ: callback style */ }
+  updateNotifyStatus();
+}
+function updateNotifyStatus() {
+  const el = document.getElementById('notify-status');
+  if (!el) return;
+  if (!('Notification' in window)) { el.textContent = t('notify_unsupported'); return; }
+  if (Notification.permission === 'denied') { el.textContent = t('notify_blocked'); return; }
+  const on = Notification.permission === 'granted' && localStorage.getItem('ir-notify') === 'on';
+  el.textContent = on ? t('notify_on') : t('notify_off');
+}
+
+(async () => { applyLang(); await refresh(); renderSettings(); showTab('ir'); pollUsb(); initEvents(); })();

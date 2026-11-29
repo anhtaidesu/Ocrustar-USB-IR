@@ -125,6 +125,9 @@ STRINGS = {
         "tray_quit": "Thoát (tắt server)",
         "tray_tip": "IR Web Remote vẫn đang chạy nền. Bấm đúp icon "
                     "khay để mở lại cửa sổ.",
+        "sched_start": "Hẹn giờ {time}: bắt đầu chạy {target}",
+        "sched_done": "Hẹn giờ {time} đã chạy: {target} — thành công",
+        "sched_fail": "Hẹn giờ {time} đã chạy: {target} — THẤT BẠI",
     },
     "en": {
         "win_title": "IR Web Remote — Infrared control",
@@ -210,6 +213,9 @@ STRINGS = {
         "tray_quit": "Quit (stop server)",
         "tray_tip": "IR Web Remote is still running in the background. "
                     "Double-click the tray icon to reopen the window.",
+        "sched_start": "Schedule {time}: starting {target}",
+        "sched_done": "Schedule {time} fired: {target} — success",
+        "sched_fail": "Schedule {time} fired: {target} — FAILED",
     },
 }
 
@@ -241,6 +247,8 @@ class App:
         self.server = None
         self.scheduler_started = False
         self.events = queue.Queue()
+        ir_model.EVENT_CALLBACKS.append(
+            lambda evt: self.events.put(("sched", evt)))
         self.usb_state = "checking"
         self.port = get_saved_port()
         settings = load_data().get("settings", {})
@@ -429,6 +437,25 @@ class App:
                             self.stop_server()
                     elif payload == "quit":
                         self._quit()
+                elif kind == "sched":
+                    if payload.get("phase") == "start":
+                        msg = self.t("sched_start").format(
+                            time=payload.get("time", ""),
+                            target=payload.get("target", ""))
+                    elif payload.get("ok"):
+                        msg = self.t("sched_done").format(
+                            time=payload.get("time", ""),
+                            target=payload.get("target", ""))
+                    else:
+                        msg = self.t("sched_fail").format(
+                            time=payload.get("time", ""),
+                            target=payload.get("target", ""))
+                    self.log(msg)
+                    if self.tray_icon is not None:
+                        try:
+                            self.tray_icon.notify(msg, "IR Web Remote")
+                        except Exception:
+                            pass
                 elif kind in ("usb", "diag"):
                     ok, steps = payload
                     self._apply_usb(ok)

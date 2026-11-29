@@ -10,6 +10,7 @@ import hashlib
 import hmac
 import json
 import os
+import queue
 import secrets
 import shutil
 import socket
@@ -67,7 +68,7 @@ DATA_FILE = os.path.join(SCRIPT_DIR, "remotes.json")
 # --- Phiên bản phát hành ---
 # Bản phát hành chính thức đầu tiên: v1.0.0 (trước đó là các bản thử
 # nghiệm exe-thu-nghiem). Tăng số này mỗi khi xuất bản release mới.
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.0.1"
 APP_AUTHOR = "Anh Tài (anhtaidesu)"
 
 
@@ -489,6 +490,51 @@ def execute_macro(data, macro):
         with _MACRO_RUN_LOCK:
             MACRO_RUNNING.discard(name)
 
+# ---------- Kênh sự kiện (thông báo khi hẹn giờ chạy) ----------
+# Server-Sent Events cho trình duyệt + callback cho GUI Windows.
+EVENT_SUBS = []
+EVENT_CALLBACKS = []
+_EVENT_LOCK = threading.Lock()
+_event_seq = [0]
+
+
+def subscribe_events():
+    q = queue.Queue(maxsize=50)
+    with _EVENT_LOCK:
+        EVENT_SUBS.append(q)
+    return q
+
+
+def unsubscribe_events(q):
+    with _EVENT_LOCK:
+        if q in EVENT_SUBS:
+            EVENT_SUBS.remove(q)
+
+
+def publish_event(evt):
+    with _EVENT_LOCK:
+        _event_seq[0] += 1
+        evt = dict(evt, id=_event_seq[0])
+        subs = list(EVENT_SUBS)
+        cbs = list(EVENT_CALLBACKS)
+    for q in subs:
+        try:
+            q.put_nowait(evt)
+        except Exception:
+            pass
+    for cb in cbs:
+        try:
+            cb(evt)
+        except Exception:
+            pass
+
+
+def _sched_label(sch):
+    if sch.get("kind") == "macro":
+        return "Macro: " + str(sch.get("macro", ""))
+    return "{} · {}".format(sch.get("remote", ""), sch.get("button", ""))
+
+
 def _fire_schedule(sch):
     data = load_data()
     if sch["kind"] == "macro":
@@ -502,15 +548,26 @@ def _fire_schedule(sch):
     return driver_send(b["timings"], b["freq"])
 
 def _fire_and_record(sch):
+    label = _sched_label(sch)
+    if sch.get("kind") == "macro":
+        # Macro có thể chạy lâu (có bước chờ) — báo ngay khi bắt đầu,
+        # vì lệnh đầu tiên phát ra ngay lúc này.
+        publish_event({"type": "schedule", "phase": "start",
+                       "time": sch["time"], "target": label,
+                       "ok": None, "ts": time.time()})
     ok, _msg = _fire_schedule(sch)
     data = load_data()
     for s2 in data["schedules"]:
         if s2["id"] == sch["id"]:
             s2["last_ok"] = ok
     save_data(data)
+    # Báo ngay khi lệnh vừa phát xong — trình duyệt/GUI nhận <0.5 giây.
+    publish_event({"type": "schedule", "phase": "done",
+                   "time": sch["time"], "target": label,
+                   "ok": bool(ok), "ts": time.time()})
 
 def scheduler_loop():
-    """Mỗi 20 giây: hẹn giờ nào đến hạn thì phát (trong luồng riêng)."""
+    """Mỗi 5 giây: hẹn giờ nào đến hạn thì phát (trong luồng riêng)."""
     while True:
         try:
             now = datetime.now()
@@ -538,7 +595,7 @@ def scheduler_loop():
                                  daemon=True).start()
         except Exception:
             pass
-        time.sleep(20)
+        time.sleep(5)
 
 USB_VID = 0x045C  # ELKSMART
 

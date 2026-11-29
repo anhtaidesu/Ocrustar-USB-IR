@@ -7,6 +7,7 @@ xử lý toàn bộ endpoint /api/... ở do_POST, gọi xuống tầng Model
 """
 
 import json
+import queue
 import secrets
 import threading
 import time
@@ -270,6 +271,36 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"ok": False, "msg": "Chưa đăng nhập."}, 401)
                 return
             self._json(check_usb())
+        elif path == "/api/events":
+            # Server-Sent Events: đẩy thông báo ngay khi hẹn giờ chạy.
+            if not self._authorized():
+                self._json({"ok": False, "msg": "Chưa đăng nhập."}, 401)
+                return
+            q = subscribe_events()
+            try:
+                self.send_response(200)
+                self.send_header("Content-Type",
+                                 "text/event-stream; charset=utf-8")
+                self.send_header("Cache-Control", "no-cache")
+                self.send_header("Connection", "keep-alive")
+                self.end_headers()
+                self.wfile.write(b": connected\n\n")
+                self.wfile.flush()
+                while True:
+                    try:
+                        evt = q.get(timeout=15)
+                        payload = "id: {}\ndata: {}\n\n".format(
+                            evt["id"],
+                            json.dumps(evt, ensure_ascii=False))
+                        self.wfile.write(payload.encode("utf-8"))
+                        self.wfile.flush()
+                    except queue.Empty:
+                        self.wfile.write(b": ping\n\n")
+                        self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError, OSError):
+                pass
+            finally:
+                unsubscribe_events(q)
         else:
             self._json({"ok": False, "msg": "Không tìm thấy"}, 404)
 

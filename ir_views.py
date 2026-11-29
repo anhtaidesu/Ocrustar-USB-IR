@@ -450,71 +450,22 @@ LOGIN_PAGE = r"""<!DOCTYPE html>
   #theme-btn .ic-moon { display: none; }
   html[data-theme="light"] #theme-btn .ic-sun { display: none; }
   html[data-theme="light"] #theme-btn .ic-moon { display: block; }
-  .waifu-login { width: 148px; margin: 0 auto 2px; }
+  .art { position: relative; margin: 0 auto 4px; }
+  .art img { width: 100%; height: 235px; object-fit: cover; object-position: top;
+             border-radius: 14px; border: 1px solid var(--border); display: block; }
+  #pw-bubble { position: absolute; top: 10px; right: 10px; max-width: 75%;
+             background: rgba(18,20,40,.88); color: #fff; font-size: 13px;
+             padding: 7px 11px; border-radius: 13px 13px 13px 4px;
+             opacity: 0; transform: translateY(-4px); pointer-events: none;
+             transition: opacity .25s ease, transform .25s ease; }
+  #pw-bubble.show { opacity: 1; transform: none; }
 
-  .waifu { position: relative; }
-  .waifu-svg { display: block; width: 100%; height: auto; overflow: visible; animation: w-float 3.6s ease-in-out infinite; }
-  @keyframes w-float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
-  .w-eye { transform-box: fill-box; transform-origin: center; animation: w-blink 4.8s infinite; }
-  @keyframes w-blink { 0%,93%,100% { transform: scaleY(1); } 96% { transform: scaleY(.06); } }
-  .waifu.cover .w-eye { animation: none; }
-  .w-hands { opacity: 0; transform: scale(.7); transform-box: fill-box; transform-origin: center; transition: opacity .18s ease, transform .18s ease; }
-  .waifu.cover .w-hands { opacity: 1; transform: scale(1); }
-  .w-arm { transition: opacity .18s ease; }
-  .waifu.cover .w-arm { opacity: .3; }
-  .w-mouth-happy, .w-mouth-o, .w-mouth-flat, .w-spark { opacity: 0; transition: opacity .15s ease; }
-  .waifu.happy .w-mouth-happy, .waifu.happy .w-spark { opacity: 1; }
-  .waifu.happy .w-mouth-norm, .waifu.sad .w-mouth-norm, .waifu.cover .w-mouth-norm { opacity: 0; }
-  .waifu.cover .w-mouth-o { opacity: 1; }
-  .waifu.sad .w-mouth-flat { opacity: 1; }
-  .waifu.happy .waifu-svg { animation: w-bounce .45s ease 2; }
-  @keyframes w-bounce { 0%,100% { transform: translateY(0); } 40% { transform: translateY(-9px); } }
-  .waifu.sad .waifu-svg { animation: w-shake .4s ease 1; }
-  @keyframes w-shake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
-  @media (prefers-reduced-motion: reduce) { .waifu-svg, .w-eye { animation: none !important; } }
 </style>
 </head>
 <body>
 <div class="box">
   <button id="theme-btn" type="button" aria-label="Sáng / tối"><svg class="ic-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M19.1 4.9l-1.8 1.8M6.7 17.3l-1.8 1.8"/></svg><svg class="ic-moon" viewBox="0 0 24 24" fill="currentColor"><path d="M20 13.5A8.5 8.5 0 1 1 10.5 4 6.8 6.8 0 0 0 20 13.5Z"/></svg></button>
-  <div class="waifu waifu-login" id="waifu"><svg class="waifu-svg" viewBox="0 0 200 212" aria-hidden="true">
-  <defs>
-    <linearGradient id="wHair" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#7ee7fc"/><stop offset=".55" stop-color="#38b6cf"/><stop offset="1" stop-color="#1b8fb0"/>
-    </linearGradient>
-    <linearGradient id="wDress" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#2a3060"/><stop offset="1" stop-color="#1b1f42"/>
-    </linearGradient>
-  </defs>
-  <path fill="url(#wHair)" d="M100 20c-34 0-50 24-50 56 0 22 3 40 1 62l14 0c-1-18-1-34 1-48l68 0c2 14 2 30 1 48l14 0c-2-22 1-40 1-62 0-32-16-56-50-56z"/>
-  <rect x="45" y="102" width="13" height="58" rx="6.5" fill="url(#wHair)"/>
-  <rect x="142" y="102" width="13" height="58" rx="6.5" fill="url(#wHair)"/>
-  <rect x="93" y="108" width="14" height="13" rx="4" fill="#ffd9c2"/>
-  <path fill="url(#wDress)" d="M100 120c-20 0-30 10-34 30l-4 34 76 0-4-34c-4-20-14-30-34-30z"/>
-  <path fill="#eafcff" d="M86 122l14 12 14-12-5-6-9 7-9-7z"/>
-  <g transform="translate(100 143)"><path d="M0 0 L-11 -6 L-11 6 Z M0 0 L11 -6 L11 6 Z" fill="#f472b6"/><circle r="3.4" fill="#ec4899"/></g>
-  <g class="w-arm"><path fill="url(#wDress)" d="M66 128c-8 2-13 10-14 22l-1 14 12 2 3-14c1-8 3-14 6-18z"/><circle cx="57" cy="168" r="7.5" fill="#ffe9db"/></g>
-  <g class="w-arm"><path fill="url(#wDress)" d="M134 128c8 2 13 10 14 22l1 14-12 2-3-14c-1-8-3-14-6-18z"/><circle cx="143" cy="168" r="7.5" fill="#ffe9db"/></g>
-  <circle cx="66" cy="90" r="6" fill="#ffe9db"/><circle cx="134" cy="90" r="6" fill="#ffe9db"/>
-  <ellipse cx="100" cy="88" rx="34" ry="30" fill="#ffe9db"/>
-  <g class="w-eye"><ellipse cx="85" cy="92" rx="8" ry="10" fill="#ffffff"/><g class="w-pupil"><circle cx="85" cy="92" r="5.6" fill="#0e7490"/><circle cx="85" cy="92.5" r="2.8" fill="#17203a"/><circle cx="83.2" cy="89.8" r="1.7" fill="#ffffff"/><circle cx="87" cy="95" r="1" fill="#a5f3fc"/></g></g>
-  <g class="w-eye"><ellipse cx="115" cy="92" rx="8" ry="10" fill="#ffffff"/><g class="w-pupil"><circle cx="115" cy="92" r="5.6" fill="#0e7490"/><circle cx="115" cy="92.5" r="2.8" fill="#17203a"/><circle cx="113.2" cy="89.8" r="1.7" fill="#ffffff"/><circle cx="117" cy="95" r="1" fill="#a5f3fc"/></g></g>
-  <path d="M76 76q9-5 18 0 M106 76q9-5 18 0" stroke="#9a5b43" stroke-width="2.4" fill="none" stroke-linecap="round"/>
-  <ellipse cx="76" cy="105" rx="6" ry="3.4" fill="#fda4af" opacity=".5"/>
-  <ellipse cx="124" cy="105" rx="6" ry="3.4" fill="#fda4af" opacity=".5"/>
-  <path class="w-mouth-norm" d="M94 106q6 5 12 0" stroke="#c2607a" stroke-width="2.4" fill="none" stroke-linecap="round"/>
-  <path class="w-mouth-happy" d="M92 104q8 10 16 0q-8 3-16 0z" fill="#c2607a"/>
-  <path class="w-mouth-flat" d="M94 108h12" stroke="#c2607a" stroke-width="2.4" stroke-linecap="round"/>
-  <circle class="w-mouth-o" cx="100" cy="108" r="3" fill="#c2607a"/>
-  <path fill="url(#wHair)" d="M65 84c-2-26 14-40 35-40s37 14 35 40c-6-12-11-16-15-8-2-10-8-14-12-6-3-8-13-8-16 0-4-8-10-4-12 6-4-8-9-4-15-8z"/>
-  <path d="M100 40c-2-12 8-20 18-16" stroke="#38b6cf" stroke-width="4.5" fill="none" stroke-linecap="round"/>
-  <g transform="translate(131 50) rotate(18)"><path d="M0 0 L-12 -7 L-12 7 Z M0 0 L12 -7 L12 7 Z" fill="#f472b6"/><circle r="3.6" fill="#ec4899"/></g>
-  <g class="w-spark"><path d="M40 52l2.2 5.8 5.8 2.2-5.8 2.2L40 68l-2.2-5.8L32 60l5.8-2.2z" fill="#fde68a"/><path d="M162 74l1.8 4.6 4.6 1.8-4.6 1.8L162 87l-1.8-4.8L155.6 80.4l4.6-1.8z" fill="#fde68a"/></g>
-  <g class="w-hands">
-    <g><ellipse cx="85" cy="92" rx="13" ry="11" fill="#ffe9db" stroke="#f3c6ab"/><path d="M76 86q9-4 18 0 M75 93q10-4 20 0" stroke="#f3c6ab" stroke-width="1.6" fill="none"/></g>
-    <g><ellipse cx="115" cy="92" rx="13" ry="11" fill="#ffe9db" stroke="#f3c6ab"/><path d="M106 86q9-4 18 0 M105 93q10-4 20 0" stroke="#f3c6ab" stroke-width="1.6" fill="none"/></g>
-  </g>
-</svg></div>
+  <div class="art"><img src="/nihilux.webp" alt="Nihilux"><div id="pw-bubble" data-greet="Xin chào~ Mời bạn nhập mật khẩu." data-shy="Không nhìn đâu, hứa đó…">Xin chào~ Mời bạn nhập mật khẩu.</div></div>
   <h1 data-i18n="t">IR Remote — Đăng nhập</h1>
   <p data-i18n="p">Nhập mật khẩu để vào trang điều khiển.</p>
   <p class="err">__ERR__</p>
@@ -531,10 +482,10 @@ LOGIN_PAGE = r"""<!DOCTYPE html>
 </div>
 <script>
 var L = {
-  en: {t: 'IR Remote — Sign in', p: 'Enter the password to open the control page.', pw: 'Password', b: 'Sign in', s: 'Or open with an access token', tok: 'Access token', g: 'Open with token'},
-  ja: {t: 'IR Remote — ログイン', p: 'パスワードを入力してコントロールページを開きます。', pw: 'パスワード', b: 'ログイン', s: 'またはアクセストークンで開く', tok: 'アクセストークン', g: 'トークンで開く'},
-  zh: {t: 'IR Remote — 登录', p: '输入密码以打开控制页面。', pw: '密码', b: '登录', s: '或使用访问令牌打开', tok: '访问令牌', g: '使用令牌打开'},
-  ko: {t: 'IR Remote — 로그인', p: '비밀번호를 입력해 제어 페이지를 여세요.', pw: '비밀번호', b: '로그인', s: '또는 액세스 토큰으로 열기', tok: '액세스 토큰', g: '토큰으로 열기'}
+  en: {t: 'IR Remote — Sign in', p: 'Enter the password to open the control page.', pw: 'Password', b: 'Sign in', s: 'Or open with an access token', tok: 'Access token', g: 'Open with token', bg: 'Hello~ Please enter your password.', bs: "I'm not looking, promise…"},
+  ja: {t: 'IR Remote — ログイン', p: 'パスワードを入力してコントロールページを開きます。', pw: 'パスワード', b: 'ログイン', s: 'またはアクセストークンで開く', tok: 'アクセストークン', g: 'トークンで開く', bg: 'こんにちは〜 パスワードを入力してね。', bs: '見てないよ、約束…'},
+  zh: {t: 'IR Remote — 登录', p: '输入密码以打开控制页面。', pw: '密码', b: '登录', s: '或使用访问令牌打开', tok: '访问令牌', g: '使用令牌打开', bg: '你好呀~ 请输入密码。', bs: '我不看，真的…'},
+  ko: {t: 'IR Remote — 로그인', p: '비밀번호를 입력해 제어 페이지를 여세요.', pw: '비밀번호', b: '로그인', s: '또는 액세스 토큰으로 열기', tok: '액세스 토큰', g: '토큰으로 열기', bg: '안녕~ 비밀번호를 입력해 줘.', bs: '안 봐, 약속해…'}
 };
 try {
   var lang = localStorage.getItem('ir-lang') || 'vi';
@@ -547,6 +498,12 @@ try {
     document.querySelectorAll('[data-i18n-ph]').forEach(function (el) {
       var v = d[el.getAttribute('data-i18n-ph')]; if (v) el.placeholder = v;
     });
+    var bb = document.getElementById('pw-bubble');
+    if (bb && d.bg) {
+      bb.setAttribute('data-greet', d.bg);
+      bb.setAttribute('data-shy', d.bs);
+      bb.textContent = d.bg;
+    }
   }
 } catch (e) {}
 document.getElementById('go').addEventListener('click', function () {
@@ -558,24 +515,21 @@ document.getElementById('theme-btn').addEventListener('click', function () {
   document.documentElement.setAttribute('data-theme', cur);
   try { localStorage.setItem('ir-theme', cur); } catch (e) {}
 });
-var wf = document.getElementById('waifu');
-if (wf) {
-  var pupils = wf.querySelectorAll('.w-pupil');
-  document.addEventListener('pointermove', function (e) {
-    pupils.forEach(function (p) {
-      var r = p.parentNode.getBoundingClientRect();
-      var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-      var dx = Math.max(-2.6, Math.min(2.6, (e.clientX - cx) / 24));
-      var dy = Math.max(-2.0, Math.min(2.6, (e.clientY - cy) / 24));
-      p.setAttribute('transform', 'translate(' + dx.toFixed(1) + ' ' + dy.toFixed(1) + ')');
-    });
+var bub = document.getElementById('pw-bubble');
+function bubShow(on) { if (bub) bub.classList.toggle('show', !!on); }
+setTimeout(function () { bubShow(true); }, 400);
+setTimeout(function () { bubShow(false); }, 3600);
+[document.querySelector('input[name="pw"]'), document.getElementById('tok')].forEach(function (inp) {
+  if (!inp || !bub) return;
+  inp.addEventListener('focus', function () {
+    bub.textContent = bub.getAttribute('data-shy');
+    bubShow(true);
   });
-  [document.querySelector('input[name="pw"]'), document.getElementById('tok')].forEach(function (inp) {
-    if (!inp) return;
-    inp.addEventListener('focus', function () { wf.classList.add('cover'); });
-    inp.addEventListener('blur', function () { wf.classList.remove('cover'); });
+  inp.addEventListener('blur', function () {
+    bubShow(false);
+    setTimeout(function () { bub.textContent = bub.getAttribute('data-greet'); }, 260);
   });
-}
+});
 </script>
 </body>
 </html>

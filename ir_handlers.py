@@ -250,6 +250,14 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/sw.js":
             self._raw(SW_JS.encode("utf-8"),
                       "text/javascript; charset=utf-8")
+        elif path == "/nihilux.webp":
+            # Ảnh anime Nihilux ở trang đăng nhập — công khai như icon.
+            try:
+                body_b = read_static("nihilux.webp")
+            except OSError:
+                self._json({"ok": False, "msg": "Không tìm thấy"}, 404)
+                return
+            self._raw(body_b, "image/webp", cache=True)
         elif path in ("/icon-180.png", "/icon-192.png", "/icon-512.png"):
             size = int(path.split("-")[1].split(".")[0])
             self._raw(make_icon(size), "image/png", cache=True)

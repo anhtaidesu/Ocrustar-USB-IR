@@ -21,6 +21,82 @@ from ir_views import (LOGIN_PAGE, MANIFEST_JSON, PAGE, SW_JS, make_icon,
                       read_static)
 
 
+def _build_schedule(p, data):
+    """
+    Dựng + kiểm tra một hẹn giờ từ dữ liệu gửi lên (dùng chung cho tạo
+    mới và chỉnh sửa). Trả về (sch, None) nếu hợp lệ, (None, thông báo
+    lỗi) nếu không. sch chưa có id — nơi gọi tự gán/giữ id.
+    """
+    kind = p.get("kind")
+    t = p.get("time") or ""
+    try:
+        due = datetime.strptime(t, "%H:%M")
+        time_ok = True
+    except (ValueError, TypeError):
+        time_ok = False
+        due = None
+    target_ok = True
+    sch = {"kind": kind, "time": t, "enabled": True,
+           "last_run": None, "last_ok": None}
+    if kind == "button":
+        sch["remote"] = p.get("remote") or ""
+        sch["button"] = p.get("button") or ""
+        target_ok = bool(lookup_button(data, sch["remote"], sch["button"]))
+    elif kind == "macro":
+        sch["macro"] = p.get("macro") or ""
+        target_ok = bool(find_macro(data, sch["macro"]))
+    else:
+        target_ok = False
+    repeat = p.get("repeat") or "once"
+    date_err = None
+    if repeat == "daily":
+        sch["days"] = [0, 1, 2, 3, 4, 5, 6]
+        sch["once_date"] = None
+    elif repeat == "custom":
+        days = p.get("days")
+        sch["days"] = sorted({d for d in days if isinstance(d, int)
+                              and not isinstance(d, bool)
+                              and 0 <= d <= 6}) \
+            if isinstance(days, list) else []
+        sch["once_date"] = None
+    else:
+        repeat = "once"
+        sch["days"] = []
+        sch["once_date"] = None
+        if time_ok:
+            date_str = p.get("date") or ""
+            if date_str:
+                # Người dùng chọn ngày cụ thể: không cho quá khứ
+                try:
+                    d = datetime.strptime(date_str, "%Y-%m-%d").date()
+                except (ValueError, TypeError):
+                    date_err = "Ngày hẹn không hợp lệ."
+                else:
+                    fire_dt = datetime(d.year, d.month, d.day,
+                                       due.hour, due.minute)
+                    if fire_dt <= datetime.now():
+                        date_err = ("Không đặt lịch vào quá khứ "
+                                    "được — hãy chọn ngày giờ "
+                                    "trong tương lai.")
+                    else:
+                        sch["once_date"] = d.isoformat()
+            else:
+                now = datetime.now()
+                fire_day = now.date()
+                if (due.hour, due.minute) <= (now.hour, now.minute):
+                    fire_day = fire_day + timedelta(days=1)
+                sch["once_date"] = fire_day.isoformat()
+    if not time_ok:
+        return None, "Giờ hẹn không hợp lệ."
+    if date_err:
+        return None, date_err
+    if not target_ok:
+        return None, "Nút/macro đã chọn không còn tồn tại."
+    if repeat == "custom" and not sch["days"]:
+        return None, "Chọn ít nhất một thứ trong tuần."
+    return sch, None
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass  # giữ terminal gọn
@@ -186,6 +262,8 @@ class Handler(BaseHTTPRequestHandler):
                         if k != "pw"}
             settings["pw_set"] = bool(get_pw_hash())
             st["settings"] = settings
+            st["app"] = {"version": APP_VERSION, "build": APP_BUILD,
+                         "author": APP_AUTHOR}
             self._json(st)
         elif path == "/api/usb_status":
             if not self._authorized():
@@ -567,76 +645,9 @@ class Handler(BaseHTTPRequestHandler):
                             "msg": f"Đang chạy macro '{m['name']}'..."})
 
         elif self.path == "/api/create_schedule":
-            kind = p.get("kind")
-            t = p.get("time") or ""
-            try:
-                due = datetime.strptime(t, "%H:%M")
-                time_ok = True
-            except (ValueError, TypeError):
-                time_ok = False
-            target_ok = True
-            sch = {"kind": kind, "time": t, "enabled": True,
-                   "last_run": None, "last_ok": None}
-            if kind == "button":
-                sch["remote"] = p.get("remote") or ""
-                sch["button"] = p.get("button") or ""
-                target_ok = bool(lookup_button(data, sch["remote"],
-                                             sch["button"]))
-            elif kind == "macro":
-                sch["macro"] = p.get("macro") or ""
-                target_ok = bool(find_macro(data, sch["macro"]))
-            else:
-                target_ok = False
-            repeat = p.get("repeat") or "once"
-            date_err = None
-            if repeat == "daily":
-                sch["days"] = [0, 1, 2, 3, 4, 5, 6]
-                sch["once_date"] = None
-            elif repeat == "custom":
-                days = p.get("days")
-                sch["days"] = sorted({d for d in days if isinstance(d, int)
-                                      and not isinstance(d, bool)
-                                      and 0 <= d <= 6}) \
-                    if isinstance(days, list) else []
-                sch["once_date"] = None
-            else:
-                repeat = "once"
-                sch["days"] = []
-                sch["once_date"] = None
-                if time_ok:
-                    date_str = p.get("date") or ""
-                    if date_str:
-                        # Người dùng chọn ngày cụ thể: không cho quá khứ
-                        try:
-                            d = datetime.strptime(date_str,
-                                                  "%Y-%m-%d").date()
-                        except (ValueError, TypeError):
-                            date_err = "Ngày hẹn không hợp lệ."
-                        else:
-                            fire_dt = datetime(d.year, d.month, d.day,
-                                               due.hour, due.minute)
-                            if fire_dt <= datetime.now():
-                                date_err = ("Không đặt lịch vào quá khứ "
-                                            "được — hãy chọn ngày giờ "
-                                            "trong tương lai.")
-                            else:
-                                sch["once_date"] = d.isoformat()
-                    else:
-                        now = datetime.now()
-                        fire_day = now.date()
-                        if (due.hour, due.minute) <= (now.hour, now.minute):
-                            fire_day = fire_day + timedelta(days=1)
-                        sch["once_date"] = fire_day.isoformat()
-            if not time_ok:
-                self._json({"ok": False, "msg": "Giờ hẹn không hợp lệ."})
-            elif date_err:
-                self._json({"ok": False, "msg": date_err})
-            elif not target_ok:
-                self._json({"ok": False,
-                            "msg": "Nút/macro đã chọn không còn tồn tại."})
-            elif repeat == "custom" and not sch["days"]:
-                self._json({"ok": False,
-                            "msg": "Chọn ít nhất một thứ trong tuần."})
+            sch, err = _build_schedule(p, data)
+            if err:
+                self._json({"ok": False, "msg": err})
             elif len(data["schedules"]) >= SCHEDULES_MAX:
                 self._json({"ok": False, "msg": "Đã đạt số hẹn giờ tối đa."})
             else:
@@ -647,7 +658,33 @@ class Handler(BaseHTTPRequestHandler):
                 when = (f"ngày {sch['once_date']}" if sch["once_date"]
                         else "theo các thứ đã chọn")
                 self._json({"ok": True,
-                            "msg": f"Đã thêm hẹn giờ {t} ({when})."})
+                            "msg": f"Đã thêm hẹn giờ {sch['time']} ({when})."})
+
+        elif self.path == "/api/edit_schedule":
+            sid = p.get("id")
+            old = next((s for s in data["schedules"] if s["id"] == sid),
+                       None)
+            if not old:
+                self._json({"ok": False,
+                            "msg": "Không tìm thấy hẹn giờ này."})
+            else:
+                sch, err = _build_schedule(p, data)
+                if err:
+                    self._json({"ok": False, "msg": err})
+                else:
+                    # Giữ id và trạng thái bật/tắt; đặt lại dấu vết đã
+                    # chạy vì giờ/đích có thể đã đổi
+                    sch["id"] = old["id"]
+                    sch["enabled"] = old["enabled"]
+                    data["schedules"] = [
+                        sch if s["id"] == sid else s
+                        for s in data["schedules"]]
+                    save_data(data)
+                    when = (f"ngày {sch['once_date']}" if sch["once_date"]
+                            else "theo các thứ đã chọn")
+                    self._json({"ok": True,
+                                "msg": f"Đã lưu hẹn giờ {sch['time']} "
+                                       f"({when})."})
 
         elif self.path == "/api/delete_schedule":
             sid = p.get("id")

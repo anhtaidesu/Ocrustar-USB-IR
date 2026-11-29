@@ -24,6 +24,7 @@ PORT = 8765
 
 SERVER_PORT = PORT  # cổng thực tế đang chạy, main() sẽ cập nhật
 
+
 # Khi đóng gói thành EXE (PyInstaller), dữ liệu (remotes.json) nằm cạnh
 # file EXE, còn ocrustar.py được gói bên trong EXE (thư mục tạm _MEIPASS);
 # chạy bằng Python thường thì cả hai nằm cạnh file .py này.
@@ -63,6 +64,32 @@ else:
     DRIVER = os.path.join(SCRIPT_DIR, "ocrustar.py")
 
 DATA_FILE = os.path.join(SCRIPT_DIR, "remotes.json")
+# --- Phiên bản phát hành ---
+# Bản phát hành chính thức đầu tiên: v1.0.0 (trước đó là các bản thử
+# nghiệm exe-thu-nghiem). Tăng số này mỗi khi xuất bản release mới.
+APP_VERSION = "1.0.0"
+APP_AUTHOR = "Anh Tài (anhtaidesu)"
+
+
+def _read_build():
+    """Số build do GitHub Actions ghi vào build_info.txt khi đóng gói
+    EXE (chính là số thứ tự lần chạy workflow). Chạy bằng Python thường
+    hoặc khi không có file thì là 'dev'."""
+    for base in (SCRIPT_DIR, getattr(sys, "_MEIPASS", "")):
+        if not base:
+            continue
+        try:
+            with open(os.path.join(base, "build_info.txt"),
+                      encoding="utf-8") as f:
+                v = f.read().strip()
+                if v:
+                    return v
+        except Exception:
+            pass
+    return "dev"
+
+
+APP_BUILD = _read_build()
 
 USB_LOCK = threading.Lock()  # dongle chỉ phục vụ 1 lệnh tại 1 thời điểm
 

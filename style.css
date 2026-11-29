@@ -280,3 +280,6 @@
     .rcard { flex-wrap: wrap; }
     .rcard .grow { flex: 1 1 calc(100% - 62px); }
   }
+
+  /* Hàng liên kết ở trang Hỗ trợ */
+  a.linkrow { text-decoration: none; color: inherit; margin-top: 10px; }

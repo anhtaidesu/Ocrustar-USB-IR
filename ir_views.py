@@ -45,7 +45,7 @@ PAGE = r"""<!DOCTYPE html>
     </svg>
     <div>
       <h1>IR REMOTE</h1>
-      <div class="sub" style="margin:0">Dongle Ocrustar trên PC — chọn remote để điều khiển</div>
+      <div class="sub" style="margin:0" data-i18n="ir_sub">Dongle Ocrustar trên PC — chọn remote để điều khiển</div>
     </div>
     <button id="theme-btn" class="theme-btn" title="Đổi giao diện sáng / tối"></button>
   </div>
@@ -53,26 +53,26 @@ PAGE = r"""<!DOCTYPE html>
   <div id="usb-bar" class="usb-bar"><span class="dot"></span><span id="usb-bar-text">Trạng thái: Đang kiểm tra thiết bị...</span></div>
 
   <div id="filter-chip" class="chip hidden">
-    <span>Đang xem thiết bị thuộc: <b id="filter-name"></b></span>
-    <button id="filter-clear">Xem tất cả</button>
+    <span><span data-i18n="filter_prefix">Đang xem thiết bị thuộc:</span> <b id="filter-name"></b></span>
+    <button id="filter-clear" data-i18n="view_all">Xem tất cả</button>
   </div>
 
   <div id="tile-grid" class="tiles"></div>
 
   <div id="add-panel" class="card hidden" style="margin-top:14px">
-    <label>Tên remote / thiết bị (ví dụ: TV, Điều hòa, Quạt trần)</label>
-    <input id="new-remote-name" placeholder="TV phòng khách">
-    <label>Thuộc nhà</label>
+    <label data-i18n="new_remote_label">Tên remote / thiết bị (ví dụ: TV, Điều hòa, Quạt trần)</label>
+    <input id="new-remote-name" data-i18n-ph="remote_name_ph" placeholder="TV phòng khách">
+    <label data-i18n="belongs_home">Thuộc nhà</label>
     <select id="new-remote-home"></select>
-    <button class="primary" id="create-btn" style="width:100%; margin-top:12px">Tạo remote</button>
-    <div class="sub" style="margin:8px 0 0">Tạo xong sẽ vào màn hình sửa để học các nút cho remote này.</div>
+    <button class="primary" id="create-btn" style="width:100%; margin-top:12px" data-i18n="create_remote">Tạo remote</button>
+    <div class="sub" style="margin:8px 0 0" data-i18n="create_remote_hint">Tạo xong sẽ vào màn hình sửa để học các nút cho remote này.</div>
   </div>
 </div>
 
 <!-- ===== Màn hình dùng / sửa một Remote ===== -->
 <div id="view-remote" class="view hidden">
   <div class="topbar">
-    <button id="back-btn">‹ Tất cả remote</button>
+    <button id="back-btn" data-i18n="back_all_remotes">‹ Tất cả remote</button>
     <div class="grow"></div>
     <button id="mode-btn">Chỉnh sửa</button>
   </div>
@@ -81,34 +81,34 @@ PAGE = r"""<!DOCTYPE html>
 
   <div id="use-mode">
     <div class="grid" id="button-grid"></div>
-    <div class="empty hidden" id="use-empty">Remote này chưa có nút nào — bấm "Chỉnh sửa" để học nút.</div>
+    <div class="empty hidden" id="use-empty" data-i18n="use_empty">Remote này chưa có nút nào — bấm "Chỉnh sửa" để học nút.</div>
   </div>
 
   <div id="edit-mode" class="hidden">
     <div id="edit-list"></div>
-    <h2>Học nút mới cho remote này</h2>
+    <h2 data-i18n="learn_new_title">Học nút mới cho remote này</h2>
     <div class="card">
-      <label>Tên nút (ví dụ: Nguồn, Tăng âm lượng, Kênh +, 26 độ)</label>
-      <input id="btn-name" placeholder="Nguồn">
-      <label>Tần số sóng mang</label>
+      <label data-i18n="btn_name_label">Tên nút (ví dụ: Nguồn, Tăng âm lượng, Kênh +, 26 độ)</label>
+      <input id="btn-name" data-i18n-ph="btn_name_ph" placeholder="Nguồn">
+      <label data-i18n="freq_label">Tần số sóng mang</label>
       <select id="btn-freq">
-        <option value="38000" selected>38 kHz (phổ biến nhất)</option>
+        <option value="38000" selected data-i18n="freq_38">38 kHz (phổ biến nhất)</option>
         <option value="36000">36 kHz</option>
         <option value="40000">40 kHz</option>
         <option value="56000">56 kHz</option>
       </select>
-      <button class="primary" id="learn-btn" style="width:100%; margin-top:12px">Bắt đầu học</button>
-      <div class="sub" style="margin:8px 0 0">Sau khi bấm: chĩa remote thật vào dongle
+      <button class="primary" id="learn-btn" style="width:100%; margin-top:12px" data-i18n="learn_btn">Bắt đầu học</button>
+      <div class="sub" style="margin:8px 0 0" data-i18n="learn_hint">Sau khi bấm: chĩa remote thật vào dongle
       (cách vài cm) và bấm nút cần học ngay — dongle chờ tối đa ~15 giây.
       Học trùng tên nút cũ thì nút cũ được ghi đè bằng lệnh mới.</div>
     </div>
-    <h2>Remote này</h2>
+    <h2 data-i18n="this_remote">Remote này</h2>
     <div class="card">
-      <label>Thuộc nhà</label>
+      <label data-i18n="belongs_home">Thuộc nhà</label>
       <select id="remote-home-select"></select>
       <div style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap">
-        <button id="rename-remote-btn">Đổi tên remote</button>
-        <button class="danger" id="delete-remote-btn">Xóa remote này</button>
+        <button id="rename-remote-btn" data-i18n="rename_remote">Đổi tên remote</button>
+        <button class="danger" id="delete-remote-btn" data-i18n="delete_remote">Xóa remote này</button>
       </div>
     </div>
   </div>
@@ -116,34 +116,34 @@ PAGE = r"""<!DOCTYPE html>
 
 <!-- ===== TAB: Nhà thông minh ===== -->
 <div id="tab-smart" class="view hidden">
-  <h1>Nhà thông minh</h1>
-  <div class="sub">Nhóm các remote theo nhà / khu vực cho dễ quản lý</div>
+  <h1 data-i18n="smart_home">Nhà thông minh</h1>
+  <div class="sub" data-i18n="smart_sub">Nhóm các remote theo nhà / khu vực cho dễ quản lý</div>
   <div id="home-list"></div>
   <div class="srow" id="auto-entry" style="margin-top:14px">
-    <div class="grow">Tự động hoá
-      <div class="sub" style="margin:2px 0 0">Macro chạy nhiều lệnh nối tiếp · Hẹn giờ tự phát lệnh</div>
+    <div class="grow"><span data-i18n="auto_title">Tự động hoá</span>
+      <div class="sub" style="margin:2px 0 0" data-i18n="auto_entry_sub">Macro chạy nhiều lệnh nối tiếp · Hẹn giờ tự phát lệnh</div>
     </div>
     <div class="chev"></div>
   </div>
-  <h2>Thêm nhà thông minh</h2>
+  <h2 data-i18n="add_home_title">Thêm nhà thông minh</h2>
   <div class="card">
-    <label>Tên nhà (ví dụ: Nhà chính, Phòng trọ, Văn phòng)</label>
-    <input id="new-home-name" placeholder="Nhà chính">
-    <button class="primary" id="create-home-btn" style="width:100%; margin-top:12px">Thêm nhà</button>
+    <label data-i18n="home_name_label">Tên nhà (ví dụ: Nhà chính, Phòng trọ, Văn phòng)</label>
+    <input id="new-home-name" data-i18n-ph="home_name_ph" placeholder="Nhà chính">
+    <button class="primary" id="create-home-btn" style="width:100%; margin-top:12px" data-i18n="add_home">Thêm nhà</button>
   </div>
 </div>
 
 <!-- ===== TAB: Cài đặt ===== -->
 <div id="tab-settings" class="view hidden">
-  <h1>Cài đặt chung</h1>
-  <div class="sub">Thông tin và hướng dẫn cho ứng dụng IR Remote</div>
+  <h1 data-i18n="settings_title">Cài đặt chung</h1>
+  <div class="sub" data-i18n="settings_sub">Thông tin và hướng dẫn cho ứng dụng IR Remote</div>
   <div class="srow" id="theme-row">
-    <span class="grow">Chủ đề giao diện</span>
+    <span class="grow" data-i18n="theme_label">Chủ đề giao diện</span>
     <b id="theme-state">Tối</b>
   </div>
   <div id="settings-rows"></div>
 
-  <div id="guide-box" class="card guide hidden">
+  <div id="guide-box" class="card guide hidden" data-i18n-html="guide_html">
     <p><b>Hướng dẫn sử dụng nhanh</b></p>
     <ol>
       <li>Cắm dongle Ocrustar vào PC, mở ứng dụng này — thanh Trạng thái ở tab Điều khiển IR báo xanh là đã nhận dongle.</li>
@@ -156,70 +156,97 @@ PAGE = r"""<!DOCTYPE html>
     <p>Nếu trạng thái cứ báo đỏ: kiểm tra dongle đã cắm chặt chưa và đã ép driver WinUSB bằng Zadig cho "Smart IR Blaster" chưa.</p>
   </div>
 
-  <div id="about-box" class="card guide hidden">
+  <div id="about-box" class="card guide hidden" data-i18n-html="about_html">
     <p><b>Về ứng dụng này</b></p>
     <p>IR Remote — điều khiển hồng ngoại qua dongle Ocrustar EKX5S-T cắm trên PC,
     chạy driver mã nguồn mở Ocrustar-USB-IR. Dữ liệu remote lưu ngay trên PC
     trong file remotes.json, không gửi đi đâu.</p>
     <p>Trạng thái dongle hiện tại: <b id="about-usb">đang kiểm tra...</b></p>
+    <p>Phiên bản: <b id="about-version"></b></p>
+    <p>Tác giả: <b>Anh Tài (anhtaidesu)</b></p>
   </div>
 
   <div class="stiles">
-    <div class="stile" id="support-tile">
-      <div class="ic"></div><div>Hỗ trợ</div>
-    </div>
-    <div class="stile" id="mail-tile">
-      <div class="ic"></div><div>Gửi mail</div>
+    <div class="stile" id="support-tile" style="grid-column: 1 / -1">
+      <div class="ic"></div><div data-i18n="support">Hỗ trợ</div>
     </div>
   </div>
 </div>
 
-<!-- ===== Màn hình Tự động hoá (Macro & Hẹn giờ) ===== -->
+<!-- ===== Màn hình Tự động hoá (trang chọn) ===== -->
 <div id="view-auto" class="view hidden">
   <div class="topbar">
-    <button id="auto-back-btn">‹ Nhà thông minh</button>
+    <button id="auto-back-btn" data-i18n="back_smart">‹ Nhà thông minh</button>
   </div>
-  <h1>Tự động hoá</h1>
-  <div class="sub">Macro chạy nhiều lệnh nối tiếp, hẹn giờ tự phát lệnh khi đến giờ</div>
-  <h2>Macro</h2>
+  <h1 data-i18n="auto_title">Tự động hoá</h1>
+  <div class="sub" data-i18n="auto_sub">Chọn một mục để quản lý</div>
+  <div class="srow" id="auto-macro-entry" style="margin-top:14px">
+    <div class="grow"><span data-i18n="macro">Macro</span>
+      <div class="sub" style="margin:2px 0 0" id="auto-macro-count"></div>
+    </div>
+    <div class="chev"></div>
+  </div>
+  <div class="srow" id="auto-sched-entry" style="margin-top:10px">
+    <div class="grow"><span data-i18n="schedule">Hẹn giờ</span>
+      <div class="sub" style="margin:2px 0 0" id="auto-sched-count"></div>
+    </div>
+    <div class="chev"></div>
+  </div>
+</div>
+
+<!-- ===== Màn hình danh sách Macro ===== -->
+<div id="view-macros" class="view hidden">
+  <div class="topbar">
+    <button id="macros-back-btn" data-i18n="back_auto">‹ Tự động hoá</button>
+  </div>
+  <h1 data-i18n="macro">Macro</h1>
+  <div class="sub" data-i18n="macro_sub">Chạy nhiều lệnh nối tiếp bằng một chạm</div>
   <div id="macro-list"></div>
   <div class="card" style="margin-top:12px">
-    <label>Tên macro mới (ví dụ: Xem phim, Đi ngủ, Buổi sáng)</label>
-    <input id="new-macro-name" placeholder="Xem phim">
-    <button class="primary" id="create-macro-btn" style="width:100%; margin-top:12px">Tạo macro</button>
-    <div class="sub" style="margin:8px 0 0">Tạo xong sẽ vào màn hình sửa để ghép các bước: phát nút của các remote theo thứ tự, chèn bước chờ ở giữa.</div>
+    <label data-i18n="new_macro_label">Tên macro mới (ví dụ: Xem phim, Đi ngủ, Buổi sáng)</label>
+    <input id="new-macro-name" data-i18n-ph="macro_name_ph" placeholder="Xem phim">
+    <button class="primary" id="create-macro-btn" style="width:100%; margin-top:12px" data-i18n="create_macro">Tạo macro</button>
+    <div class="sub" style="margin:8px 0 0" data-i18n="macro_create_hint">Tạo xong sẽ vào màn hình sửa để ghép các bước: phát nút của các remote theo thứ tự, chèn bước chờ ở giữa.</div>
   </div>
-  <h2>Hẹn giờ</h2>
+</div>
+
+<!-- ===== Màn hình danh sách Hẹn giờ ===== -->
+<div id="view-schedules" class="view hidden">
+  <div class="topbar">
+    <button id="scheds-back-btn" data-i18n="back_auto">‹ Tự động hoá</button>
+  </div>
+  <h1 data-i18n="schedule">Hẹn giờ</h1>
+  <div class="sub" data-i18n="sched_sub">App tự phát lệnh khi đến giờ đã hẹn</div>
   <div id="schedule-list"></div>
-  <button class="primary" id="add-schedule-btn" style="width:100%; margin-top:12px">+ Thêm hẹn giờ</button>
-  <div class="sub" style="margin-top:8px">Hẹn giờ chỉ chạy khi chương trình web remote đang mở trên PC.</div>
+  <button class="primary" id="add-schedule-btn" style="width:100%; margin-top:12px" data-i18n="add_schedule">+ Thêm hẹn giờ</button>
+  <div class="sub" style="margin-top:8px" data-i18n="sched_note">Hẹn giờ chỉ chạy khi chương trình web remote đang mở trên PC.</div>
 </div>
 
 <!-- ===== Màn hình sửa một Macro ===== -->
 <div id="view-macro" class="view hidden">
   <div class="topbar">
-    <button id="macro-back-btn">‹ Tự động hoá</button>
+    <button id="macro-back-btn" data-i18n="back_macros">‹ Macro</button>
     <div class="grow"></div>
-    <button id="macro-run-btn">Chạy macro</button>
+    <button id="macro-run-btn" data-i18n="run_macro">Chạy macro</button>
   </div>
   <h1 id="macro-title"></h1>
   <div class="sub" id="macro-sub"></div>
   <div id="macro-steps"></div>
-  <h2>Thêm bước</h2>
+  <h2 data-i18n="add_step_title">Thêm bước</h2>
   <div class="card">
-    <label>Phát nút của remote</label>
+    <label data-i18n="step_send_label">Phát nút của remote</label>
     <select id="step-remote"></select>
     <select id="step-button"></select>
-    <button id="step-add-send" style="width:100%; margin-top:10px">Thêm bước phát lệnh</button>
-    <label style="margin-top:16px">Hoặc chờ giữa hai lệnh (giây)</label>
+    <button id="step-add-send" style="width:100%; margin-top:10px" data-i18n="add_send_step">Thêm bước phát lệnh</button>
+    <label style="margin-top:16px" data-i18n="step_delay_label">Hoặc chờ giữa hai lệnh (giây)</label>
     <input id="step-delay" type="number" min="1" max="600" step="1" value="2">
-    <button id="step-add-delay" style="width:100%; margin-top:10px">Thêm bước chờ</button>
+    <button id="step-add-delay" style="width:100%; margin-top:10px" data-i18n="add_delay_step">Thêm bước chờ</button>
   </div>
-  <h2>Macro này</h2>
+  <h2 data-i18n="this_macro">Macro này</h2>
   <div class="card">
     <div style="display:flex; gap:8px; flex-wrap:wrap">
-      <button id="macro-rename-btn">Đổi tên macro</button>
-      <button class="danger" id="macro-delete-btn">Xóa macro này</button>
+      <button id="macro-rename-btn" data-i18n="rename_macro">Đổi tên macro</button>
+      <button class="danger" id="macro-delete-btn" data-i18n="delete_macro">Xóa macro này</button>
     </div>
   </div>
 </div>
@@ -227,49 +254,78 @@ PAGE = r"""<!DOCTYPE html>
 <!-- ===== Màn hình thêm Hẹn giờ ===== -->
 <div id="view-schedule" class="view hidden">
   <div class="topbar">
-    <button id="sched-back-btn">‹ Tự động hoá</button>
+    <button id="sched-back-btn" data-i18n="back_scheds">‹ Hẹn giờ</button>
   </div>
-  <h1>Thêm hẹn giờ</h1>
-  <div class="sub">Đến giờ đã hẹn, app tự phát lệnh đã chọn</div>
+  <h1 id="sched-title" data-i18n="add_schedule_title">Thêm hẹn giờ</h1>
+  <div class="sub" data-i18n="sched_form_sub">Đến giờ đã hẹn, app tự phát lệnh đã chọn</div>
   <div class="card">
-    <label>Phát cái gì</label>
+    <label data-i18n="sched_what">Phát cái gì</label>
     <select id="sched-kind">
-      <option value="button">Một nút của remote</option>
-      <option value="macro">Một macro</option>
+      <option value="button" data-i18n="kind_button">Một nút của remote</option>
+      <option value="macro" data-i18n="kind_macro">Một macro</option>
     </select>
     <div id="sched-button-pick">
-      <label>Remote</label>
+      <label data-i18n="remote">Remote</label>
       <select id="sched-remote"></select>
-      <label>Nút</label>
+      <label data-i18n="button">Nút</label>
       <select id="sched-button"></select>
     </div>
     <div id="sched-macro-pick" class="hidden">
-      <label>Macro</label>
+      <label data-i18n="macro">Macro</label>
       <select id="sched-macro"></select>
     </div>
-    <label>Giờ phát</label>
+    <label data-i18n="sched_time">Giờ phát</label>
     <input id="sched-time" type="time">
-    <label>Lặp lại</label>
+    <label data-i18n="sched_repeat">Lặp lại</label>
     <select id="sched-repeat">
-      <option value="once">Chỉ một lần</option>
-      <option value="daily">Hằng ngày</option>
-      <option value="custom">Chọn thứ…</option>
+      <option value="once" data-i18n="repeat_once">Chỉ một lần</option>
+      <option value="daily" data-i18n="repeat_daily">Hằng ngày</option>
+      <option value="custom" data-i18n="repeat_custom">Chọn thứ…</option>
     </select>
     <div id="sched-date-row">
-      <label>Ngày phát</label>
+      <label data-i18n="sched_date">Ngày phát</label>
       <input id="sched-date" type="date">
     </div>
     <div id="sched-days" class="hidden" style="margin-top:10px; display:flex; gap:6px; flex-wrap:wrap"></div>
-    <button class="primary" id="sched-save-btn" style="width:100%; margin-top:14px">Lưu hẹn giờ</button>
+    <button class="primary" id="sched-save-btn" style="width:100%; margin-top:14px" data-i18n="save_schedule">Lưu hẹn giờ</button>
   </div>
+</div>
+
+<!-- ===== Màn hình Hỗ trợ ===== -->
+<div id="view-support" class="view hidden">
+  <div class="topbar">
+    <button id="support-back-btn" data-i18n="back_settings">‹ Cài đặt</button>
+  </div>
+  <h1 data-i18n="support">Hỗ trợ</h1>
+  <div class="sub" data-i18n="support_sub">Liên hệ với mình qua các kênh dưới đây</div>
+  <a class="srow linkrow" style="margin-top:14px" href="mailto:tonthatanhtai2000@gmail.com">
+    <div class="grow">Email<div class="sub" style="margin:2px 0 0">tonthatanhtai2000@gmail.com</div></div>
+    <div class="chev"></div>
+  </a>
+  <a class="srow linkrow" href="https://facebook.com/TonTai.0805" target="_blank" rel="noopener">
+    <div class="grow">Facebook<div class="sub" style="margin:2px 0 0">facebook.com/TonTai.0805</div></div>
+    <div class="chev"></div>
+  </a>
+  <a class="srow linkrow" href="https://www.tiktok.com/@shinnero.tt" target="_blank" rel="noopener">
+    <div class="grow">TikTok<div class="sub" style="margin:2px 0 0">tiktok.com/@shinnero.tt</div></div>
+    <div class="chev"></div>
+  </a>
+  <a class="srow linkrow" href="https://github.com/anhtaidesu" target="_blank" rel="noopener">
+    <div class="grow">GitHub<div class="sub" style="margin:2px 0 0">github.com/anhtaidesu</div></div>
+    <div class="chev"></div>
+  </a>
+  <a class="srow linkrow" href="https://github.com/anhtaidesu/Ocrustar-USB-IR/issues" target="_blank" rel="noopener">
+    <div class="grow"><span data-i18n="support_issues">Báo lỗi / góp ý (GitHub Issues)</span><div class="sub" style="margin:2px 0 0">github.com/anhtaidesu/Ocrustar-USB-IR/issues</div></div>
+    <div class="chev"></div>
+  </a>
 </div>
 
 <!-- ===== Thanh tab dưới ===== -->
 <nav id="tabbar">
   <div class="tabs-in">
-    <button class="tab active" data-tab="ir"><span class="tic"></span><span>Điều khiển IR</span></button>
-    <button class="tab" data-tab="smart"><span class="tic"></span><span>Nhà thông minh</span></button>
-    <button class="tab" data-tab="settings"><span class="tic"></span><span>Cài đặt</span></button>
+    <button class="tab active" data-tab="ir"><span class="tic"></span><span data-i18n="tab_ir">Điều khiển IR</span></button>
+    <button class="tab" data-tab="smart"><span class="tic"></span><span data-i18n="smart_home">Nhà thông minh</span></button>
+    <button class="tab" data-tab="settings"><span class="tic"></span><span data-i18n="tab_settings">Cài đặt</span></button>
   </div>
 </nav>
 
@@ -385,21 +441,40 @@ LOGIN_PAGE = r"""<!DOCTYPE html>
 </head>
 <body>
 <div class="box">
-  <h1>IR Remote — Đăng nhập</h1>
-  <p>Nhập mật khẩu để vào trang điều khiển.</p>
+  <h1 data-i18n="t">IR Remote — Đăng nhập</h1>
+  <p data-i18n="p">Nhập mật khẩu để vào trang điều khiển.</p>
   <p class="err">__ERR__</p>
   <form method="post" action="/login">
-    <input name="pw" type="password" placeholder="Mật khẩu"
+    <input name="pw" type="password" placeholder="Mật khẩu" data-i18n-ph="pw"
            autocomplete="current-password" autofocus>
-    <button type="submit">Đăng nhập</button>
+    <button type="submit" data-i18n="b">Đăng nhập</button>
   </form>
   <details>
-    <summary>Hoặc mở bằng token truy cập</summary>
-    <input id="tok" type="password" placeholder="Token truy cập" autocomplete="off">
-    <button id="go" type="button">Vào bằng token</button>
+    <summary data-i18n="s">Hoặc mở bằng token truy cập</summary>
+    <input id="tok" type="password" placeholder="Token truy cập" data-i18n-ph="tok" autocomplete="off">
+    <button id="go" type="button" data-i18n="g">Vào bằng token</button>
   </details>
 </div>
 <script>
+var L = {
+  en: {t: 'IR Remote — Sign in', p: 'Enter the password to open the control page.', pw: 'Password', b: 'Sign in', s: 'Or open with an access token', tok: 'Access token', g: 'Open with token'},
+  ja: {t: 'IR Remote — ログイン', p: 'パスワードを入力してコントロールページを開きます。', pw: 'パスワード', b: 'ログイン', s: 'またはアクセストークンで開く', tok: 'アクセストークン', g: 'トークンで開く'},
+  zh: {t: 'IR Remote — 登录', p: '输入密码以打开控制页面。', pw: '密码', b: '登录', s: '或使用访问令牌打开', tok: '访问令牌', g: '使用令牌打开'},
+  ko: {t: 'IR Remote — 로그인', p: '비밀번호를 입력해 제어 페이지를 여세요.', pw: '비밀번호', b: '로그인', s: '또는 액세스 토큰으로 열기', tok: '액세스 토큰', g: '토큰으로 열기'}
+};
+try {
+  var lang = localStorage.getItem('ir-lang') || 'vi';
+  var d = L[lang];
+  if (d) {
+    document.documentElement.lang = lang;
+    document.querySelectorAll('[data-i18n]').forEach(function (el) {
+      var v = d[el.getAttribute('data-i18n')]; if (v) el.textContent = v;
+    });
+    document.querySelectorAll('[data-i18n-ph]').forEach(function (el) {
+      var v = d[el.getAttribute('data-i18n-ph')]; if (v) el.placeholder = v;
+    });
+  }
+} catch (e) {}
 document.getElementById('go').addEventListener('click', function () {
   const v = document.getElementById('tok').value.trim();
   if (v) location.href = '/?t=' + encodeURIComponent(v);

@@ -10,6 +10,7 @@ khẩu đăng nhập, mở thư mục dữ liệu và nhật ký hoạt động.
 trong luồng riêng khi bấm Bật server.
 """
 
+import io
 import os
 import queue
 import threading
@@ -21,8 +22,9 @@ from tkinter import messagebox, simpledialog
 
 import ir_model
 from ir_handlers import Handler
-from ir_model import (DRIVER, SCRIPT_DIR, diagnose_usb, get_saved_port,
-                      lan_ip, load_data, pw_hash, save_data, scheduler_loop)
+from ir_model import (APP_BUILD, APP_VERSION, DRIVER, SCRIPT_DIR,
+                      diagnose_usb, get_saved_port, lan_ip, load_data,
+                      pw_hash, save_data, scheduler_loop)
 
 POLL_MS = 5000
 
@@ -101,6 +103,28 @@ STRINGS = {
         "dlg_mismatch": "Hai lần nhập không khớp. Chưa lưu gì.",
         "dlg_done_title": "Xong",
         "dlg_done": "Đã đặt mật khẩu đăng nhập.",
+        "version_line": "Phiên bản {ver} · build {build} · "
+                        "Tác giả: Anh Tài (anhtaidesu)",
+        "tray_chk": "Chạy nền: đóng cửa sổ thì thu xuống khay hệ thống",
+        "log_tray_on": "Chạy nền (khay hệ thống): {state}",
+        "log_tray_hide": "Đã thu app xuống khay hệ thống — app vẫn chạy "
+                         "nền, bấm icon ở khay để mở lại.",
+        "log_tray_missing": "Bản này chưa dùng được khay hệ thống "
+                            "(thiếu thư viện pystray / Pillow).",
+        "exit_title": "Server vẫn đang chạy",
+        "exit_warn": "Server web vẫn đang chạy. Nếu thoát hẳn, điện "
+                     "thoại sẽ không điều khiển được nữa.\n\nBạn muốn "
+                     "thu app xuống khay hệ thống (chạy nền, server vẫn "
+                     "chạy), hay tắt server rồi thoát hẳn?",
+        "exit_btn_tray": "Thu xuống khay",
+        "exit_btn_quit": "Tắt server & thoát",
+        "exit_btn_cancel": "Hủy",
+        "tray_open": "Mở cửa sổ",
+        "tray_start": "Bật server",
+        "tray_stop": "Tắt server",
+        "tray_quit": "Thoát (tắt server)",
+        "tray_tip": "IR Web Remote vẫn đang chạy nền. Bấm đúp icon "
+                    "khay để mở lại cửa sổ.",
     },
     "en": {
         "win_title": "IR Web Remote — Infrared control",
@@ -161,6 +185,31 @@ STRINGS = {
         "dlg_mismatch": "The two entries do not match. Nothing saved.",
         "dlg_done_title": "Done",
         "dlg_done": "Login password set.",
+        "version_line": "Version {ver} · build {build} · "
+                        "Author: Anh Tài (anhtaidesu)",
+        "tray_chk": "Run in background: closing the window minimizes "
+                    "to the system tray",
+        "log_tray_on": "Background mode (system tray): {state}",
+        "log_tray_hide": "Minimized to the system tray — the app keeps "
+                         "running in the background; click the tray "
+                         "icon to reopen.",
+        "log_tray_missing": "The system tray is unavailable in this "
+                            "build (missing pystray / Pillow).",
+        "exit_title": "The server is still running",
+        "exit_warn": "The web server is still running. If you quit, "
+                     "the phone can no longer control anything.\n\n"
+                     "Minimize to the system tray instead (background, "
+                     "server keeps running), or stop the server and "
+                     "quit?",
+        "exit_btn_tray": "Minimize to tray",
+        "exit_btn_quit": "Stop server & quit",
+        "exit_btn_cancel": "Cancel",
+        "tray_open": "Open window",
+        "tray_start": "Start server",
+        "tray_stop": "Stop server",
+        "tray_quit": "Quit (stop server)",
+        "tray_tip": "IR Web Remote is still running in the background. "
+                    "Double-click the tray icon to reopen the window.",
     },
 }
 
@@ -215,6 +264,9 @@ class App:
         self.sub_lbl = tk.Label(title_box, text="", bg=BG, fg=MUTED,
                                 font=("Segoe UI", 9))
         self.sub_lbl.pack(anchor="w")
+        self.ver_lbl = tk.Label(title_box, text="", bg=BG, fg=MUTED,
+                                font=("Segoe UI", 8))
+        self.ver_lbl.pack(anchor="w")
         lang_box = tk.Frame(head, bg=BG)
         lang_box.pack(side="right")
         self.btn_vi = tk.Button(lang_box, text="VI", relief="flat", bd=0,
@@ -277,6 +329,17 @@ class App:
             activebackground=CARD, activeforeground=TEXT,
             selectcolor=BTN_BG, font=("Segoe UI", 10))
         self.chk_auto.pack(anchor="w", pady=(10, 0))
+        self.tray_var = tk.BooleanVar(
+            value=bool(settings.get("gui_tray")))
+        self.chk_tray = tk.Checkbutton(
+            self.tool_card, text="", variable=self.tray_var,
+            command=self.save_tray, bg=CARD, fg=TEXT,
+            activebackground=CARD, activeforeground=TEXT,
+            selectcolor=BTN_BG, font=("Segoe UI", 10))
+        self.chk_tray.pack(anchor="w", pady=(4, 0))
+        self.tray_icon = None
+        self._tray_ok = None
+        self._tray_tip_shown = False
 
         # --- Nhật ký ---
         self.log_lbl = tk.Label(root, text="", bg=BG, fg=MUTED,
@@ -295,6 +358,8 @@ class App:
 
         self._apply_lang()
         self._render_server()
+        if self.tray_var.get():
+            self._ensure_tray()
         self.log(self.t("log_open"))
         self.root.after(200, self._drain)
         self.root.after(500, self.poll_usb)
@@ -331,6 +396,9 @@ class App:
         self.btn_pw.config(text=self.t("btn_pw"))
         self.btn_dir.config(text=self.t("btn_dir"))
         self.chk_auto.config(text=self.t("autostart"))
+        self.chk_tray.config(text=self.t("tray_chk"))
+        self.ver_lbl.config(text=self.t("version_line").format(
+            ver="v" + APP_VERSION, build=APP_BUILD))
         self.status.config(text=self.t("ready"))
         for btn, code in ((self.btn_vi, "vi"), (self.btn_en, "en")):
             if code == self.lang:
@@ -351,7 +419,17 @@ class App:
         try:
             while True:
                 kind, payload = self.events.get_nowait()
-                if kind in ("usb", "diag"):
+                if kind == "tray":
+                    if payload == "show":
+                        self.show_window()
+                    elif payload == "toggle":
+                        if self.server is None:
+                            self.start_server()
+                        else:
+                            self.stop_server()
+                    elif payload == "quit":
+                        self._quit()
+                elif kind in ("usb", "diag"):
                     ok, steps = payload
                     self._apply_usb(ok)
                     if kind == "diag":
@@ -419,6 +497,14 @@ class App:
             self.btn_stop.config(state="disabled")
             self.btn_web.config(state="disabled")
 
+    def _sync_tray_menu(self):
+        if self.tray_icon is not None:
+            try:
+                self.tray_icon.menu = self._tray_menu()
+                self.tray_icon.update_menu()
+            except Exception:
+                pass
+
     def start_server(self):
         if self.server is not None:
             return
@@ -445,6 +531,7 @@ class App:
             threading.Thread(target=scheduler_loop, daemon=True).start()
             self.scheduler_started = True
         self._render_server()
+        self._sync_tray_menu()
         self.log(self.t("log_started").format(port=self.port))
         try:
             settings = load_data().get("settings", {})
@@ -465,6 +552,7 @@ class App:
         threading.Thread(target=self._shutdown, args=(srv,),
                          daemon=True).start()
         self._render_server()
+        self._sync_tray_menu()
         self.log(self.t("log_stopped"))
 
     @staticmethod
@@ -516,7 +604,138 @@ class App:
         self.log(self.t("log_autostart").format(
             state=self.t("on" if self.autostart_var.get() else "off")))
 
+    # ---------- Chạy nền / khay hệ thống ----------
+    def save_tray(self):
+        data = load_data()
+        data.setdefault("settings", {})["gui_tray"] = bool(
+            self.tray_var.get())
+        save_data(data)
+        self.log(self.t("log_tray_on").format(
+            state=self.t("on" if self.tray_var.get() else "off")))
+        if self.tray_var.get():
+            self._ensure_tray()
+
+    def _tray_available(self):
+        if self._tray_ok is None:
+            try:
+                import pystray  # noqa: F401
+                from PIL import Image  # noqa: F401
+                self._tray_ok = True
+            except Exception:
+                self._tray_ok = False
+        return self._tray_ok
+
+    def _tray_menu(self):
+        import pystray
+        return pystray.Menu(
+            pystray.MenuItem(self.t("tray_open"),
+                             lambda icon, item: self.events.put(
+                                 ("tray", "show")), default=True),
+            pystray.MenuItem(
+                self.t("tray_stop" if self.server is not None
+                         else "tray_start"),
+                lambda icon, item: self.events.put(("tray", "toggle"))),
+            pystray.Menu.SEPARATOR,
+            pystray.MenuItem(self.t("tray_quit"),
+                             lambda icon, item: self.events.put(
+                                 ("tray", "quit"))))
+
+    def _ensure_tray(self):
+        if self.tray_icon is not None:
+            return True
+        if not self._tray_available():
+            self.log(self.t("log_tray_missing"))
+            return False
+        try:
+            import pystray
+            from PIL import Image
+            from ir_views import make_icon
+            img = Image.open(io.BytesIO(make_icon(64)))
+            self.tray_icon = pystray.Icon("ir-web-remote", img,
+                                          "IR Web Remote",
+                                          self._tray_menu())
+            self.tray_icon.run_detached()
+            return True
+        except Exception:
+            self.tray_icon = None
+            self.log(self.t("log_tray_missing"))
+            return False
+
+    def hide_to_tray(self):
+        if not self._ensure_tray():
+            return False
+        self.root.withdraw()
+        self.log(self.t("log_tray_hide"))
+        if not self._tray_tip_shown:
+            self._tray_tip_shown = True
+            try:
+                self.tray_icon.notify(self.t("tray_tip"),
+                                      "IR Web Remote")
+            except Exception:
+                pass
+        return True
+
+    def show_window(self):
+        self.root.deiconify()
+        self.root.lift()
+        try:
+            self.root.focus_force()
+        except Exception:
+            pass
+
+    # ---------- Đóng cửa sổ / thoát ----------
     def on_close(self):
+        # Đang bật chạy nền: đóng cửa sổ = thu xuống khay, không hỏi.
+        if self.tray_var.get() and self.hide_to_tray():
+            return
+        # Server đang chạy mà chưa bật chạy nền: cảnh báo trước.
+        if self.server is not None:
+            self._ask_exit()
+            return
+        self._quit()
+
+    def _ask_exit(self):
+        dlg = tk.Toplevel(self.root)
+        dlg.title(self.t("exit_title"))
+        dlg.configure(bg=BG)
+        dlg.resizable(False, False)
+        dlg.transient(self.root)
+        tk.Label(dlg, text=self.t("exit_warn"), bg=BG, fg=TEXT,
+                 font=("Segoe UI", 10), justify="left", wraplength=430,
+                 padx=16, pady=14).pack(anchor="w")
+        row = tk.Frame(dlg, bg=BG)
+        row.pack(fill="x", padx=16, pady=(0, 14))
+        if self._tray_available():
+            def to_tray():
+                dlg.destroy()
+                self.tray_var.set(True)
+                self.save_tray()
+                self.hide_to_tray()
+            _btn(row, self.t("exit_btn_tray"), to_tray,
+                 primary=True).pack(side="left")
+        def do_quit():
+            dlg.destroy()
+            self._quit()
+        _btn(row, self.t("exit_btn_quit"), do_quit).pack(side="left",
+                                                         padx=8)
+        _btn(row, self.t("exit_btn_cancel"),
+             dlg.destroy).pack(side="left")
+        dlg.protocol("WM_DELETE_WINDOW", dlg.destroy)
+        dlg.grab_set()
+        dlg.lift()
+        try:
+            dlg.focus_force()
+        except Exception:
+            pass
+
+    def _quit(self):
+        # Thoát hẳn: tắt server trước rồi mới đóng app.
+        if self.tray_icon is not None:
+            try:
+                self.tray_icon.stop()
+            except Exception:
+                pass
+            self.tray_icon = None
         if self.server is not None:
             srv, self.server = self.server, None
             try:

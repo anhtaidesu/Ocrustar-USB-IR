@@ -68,7 +68,7 @@ DATA_FILE = os.path.join(SCRIPT_DIR, "remotes.json")
 # --- Phiên bản phát hành ---
 # Bản phát hành chính thức đầu tiên: v1.0.0 (trước đó là các bản thử
 # nghiệm exe-thu-nghiem). Tăng số này mỗi khi xuất bản release mới.
-APP_VERSION = "1.3.0"
+APP_VERSION = "1.4.0"
 APP_AUTHOR = "Anh Tài (anhtaidesu)"
 
 
@@ -145,7 +145,52 @@ def _clean_button(b):
     freq = b.get("freq", 38000)
     if not valid_freq(freq):
         freq = 38000
-    return {"name": name, "freq": freq, "timings": b["timings"]}
+    out = {"name": name, "freq": freq, "timings": b["timings"]}
+    pos = b.get("pos")
+    if isinstance(pos, dict):
+        x, y = pos.get("x"), pos.get("y")
+        if (isinstance(x, int) and not isinstance(x, bool) and 0 <= x <= 3
+                and isinstance(y, int) and not isinstance(y, bool)
+                and 0 <= y <= 99):
+            out["pos"] = {"x": x, "y": y}
+    w, hh = b.get("w"), b.get("h")
+    if (isinstance(w, int) and not isinstance(w, bool) and 1 <= w <= 4
+            and isinstance(hh, int) and not isinstance(hh, bool)
+            and 1 <= hh <= 4 and (w, hh) != (1, 1)):
+        out["w"], out["h"] = w, hh
+    if b.get("shape") in ("circle", "pill"):
+        out["shape"] = b["shape"]
+    return out
+
+
+CLUSTER_DIRS = ("up", "down", "left", "right", "center")
+
+
+def _clean_cluster(c, btn_names):
+    """
+    Chuẩn hóa một cụm điều hướng (vòng khuyết tâm: 4 hướng + nút giữa).
+    Tên nút gắn vào phải tồn tại trong remote, không thì để trống.
+    """
+    if not isinstance(c, dict):
+        return None
+    cid = c.get("id")
+    if not isinstance(cid, str) or not cid or len(cid) > 40:
+        return None
+    x, y = c.get("x"), c.get("y")
+    if not (isinstance(x, int) and not isinstance(x, bool) and 0 <= x <= 3):
+        return None
+    if not (isinstance(y, int) and not isinstance(y, bool) and 0 <= y <= 99):
+        return None
+    size = c.get("size")
+    if size not in (2, 3):
+        size = 3
+    if x + size > 4:
+        return None
+    out = {"id": cid, "x": x, "y": y, "size": size}
+    for d in CLUSTER_DIRS:
+        nm = c.get(d)
+        out[d] = nm if isinstance(nm, str) and nm in btn_names else None
+    return out
 
 MACRO_STEPS_MAX = 50
 
@@ -263,7 +308,15 @@ def _normalize(data):
             cb = _clean_button(b)
             if cb:
                 buttons.append(cb)
-        remotes.append({"name": name, "home": home, "buttons": buttons})
+        btn_names = {b["name"] for b in buttons}
+        clusters, seen_c = [], set()
+        for c in r.get("clusters") or []:
+            cc = _clean_cluster(c, btn_names)
+            if cc and cc["id"] not in seen_c:
+                seen_c.add(cc["id"])
+                clusters.append(cc)
+        remotes.append({"name": name, "home": home, "buttons": buttons,
+                        "clusters": clusters})
     data["remotes"] = remotes
     macros, seen_m = [], set()
     for m in data.get("macros") or []:

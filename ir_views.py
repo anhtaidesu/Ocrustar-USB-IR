@@ -86,6 +86,21 @@ PAGE = r"""<!DOCTYPE html>
 
   <div id="edit-mode" class="hidden">
     <div id="edit-list"></div>
+    <div class="card" id="layout-card">
+      <label data-i18n="layout_title">Bố cục nút</label>
+      <div class="sub" style="margin:0 0 10px" data-i18n="layout_sub">Sắp xếp nút theo lưới như remote thật.</div>
+      <button id="layout-open-btn" style="width:100%" data-i18n="layout_btn">Chỉnh bố cục</button>
+      <div id="layout-editor" class="hidden">
+        <div class="grid board" id="layout-board"></div>
+        <div class="sub" style="margin:8px 0" data-i18n="layout_hint">Kéo nút thả vào ô — nút tự dính vào ô kẻ cho thẳng hàng. Thả lên ô đã có nút thì hai nút đổi chỗ cho nhau.</div>
+        <div id="layout-tools"></div>
+        <button id="layout-add-cluster-btn" style="width:100%; margin:0 0 10px" data-i18n="layout_add_cluster">Thêm cụm điều hướng</button>
+        <div style="display:flex; gap:8px">
+          <button class="primary" id="layout-done-btn" style="flex:1" data-i18n="layout_done">Xong</button>
+          <button class="danger" id="layout-reset-btn" data-i18n="layout_reset">Đặt lại</button>
+        </div>
+      </div>
+    </div>
     <h2 data-i18n="learn_new_title">Học nút mới cho remote này</h2>
     <div class="card">
       <label data-i18n="btn_name_label">Tên nút (ví dụ: Nguồn, Tăng âm lượng, Kênh +, 26 độ)</label>

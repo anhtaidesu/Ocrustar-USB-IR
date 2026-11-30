@@ -318,3 +318,29 @@
 
   #mascot { width: 104px; }
   #mascot video { width: 100%; display: block; border-radius: 16px; background: #171b36; }
+
+  .grid.board { grid-template-columns: repeat(4, 1fr); }
+  .board .cell { aspect-ratio: 1; border: 1.5px dashed var(--border); border-radius: 14px; }
+  .board .cell.hl { border-color: var(--accent); background: rgba(34, 211, 238, .12); }
+  .board .btn { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .board .btn.drag { touch-action: none; cursor: grab; }
+  .board .btn.dragging { z-index: 6; cursor: grabbing; box-shadow: 0 12px 26px rgba(0,0,0,.4); }
+
+  .btn.shape-circle { border-radius: 50%; }
+  .btn.shape-pill { border-radius: 999px; }
+  .board .btn.sel { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .cluster { position: relative; }
+  .cluster.sel { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 50%; }
+  .cluster-svg { width: 100%; height: 100%; display: block; }
+  .cluster .seg { fill: var(--card); stroke: var(--card-border); stroke-width: .8; cursor: pointer; transition: fill .15s; }
+  .cluster .seg:active { fill: rgba(34, 211, 238, .35); }
+  .cluster .seg.sent { fill: rgba(47, 214, 122, .55); }
+  .cluster .seg.errb { fill: rgba(255, 90, 90, .5); }
+  .cluster .seg-lb { fill: var(--icon); font-size: 10px; pointer-events: none; }
+  .cluster .center-lb { font-size: 8.5px; }
+  .ltools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 2px 0 10px; }
+  .ltools .grp { display: flex; gap: 4px; align-items: center; }
+  .ltools .grp button { padding: 6px 11px; }
+  .lbind { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+  .lbind label { min-width: 58px; margin: 0; }
+  .lbind select { flex: 1; }

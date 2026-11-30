@@ -68,7 +68,7 @@ DATA_FILE = os.path.join(SCRIPT_DIR, "remotes.json")
 # --- Phiên bản phát hành ---
 # Bản phát hành chính thức đầu tiên: v1.0.0 (trước đó là các bản thử
 # nghiệm exe-thu-nghiem). Tăng số này mỗi khi xuất bản release mới.
-APP_VERSION = "1.4.0"
+APP_VERSION = "1.5.0"
 APP_AUTHOR = "Anh Tài (anhtaidesu)"
 
 
@@ -153,10 +153,13 @@ def _clean_button(b):
                 and isinstance(y, int) and not isinstance(y, bool)
                 and 0 <= y <= 99):
             out["pos"] = {"x": x, "y": y}
-    w, hh = b.get("w"), b.get("h")
-    if (isinstance(w, int) and not isinstance(w, bool) and 1 <= w <= 4
-            and isinstance(hh, int) and not isinstance(hh, bool)
-            and 1 <= hh <= 4 and (w, hh) != (1, 1)):
+    w = b.get("w") if (isinstance(b.get("w"), int)
+                       and not isinstance(b.get("w"), bool)
+                       and 1 <= b.get("w") <= 4) else 1
+    hh = b.get("h") if (isinstance(b.get("h"), int)
+                        and not isinstance(b.get("h"), bool)
+                        and 1 <= b.get("h") <= 4) else 1
+    if (w, hh) != (1, 1):
         out["w"], out["h"] = w, hh
     if b.get("shape") in ("circle", "pill"):
         out["shape"] = b["shape"]
@@ -283,6 +286,88 @@ def _clean_schedule(s):
     out["once_date"] = None
     return out
 
+
+def _clean_slot(s, btn_names):
+    """Chuẩn hóa một ô nút (slot) đã đặt trên mặt remote."""
+    if not isinstance(s, dict):
+        return None
+    sid = s.get("id")
+    if not isinstance(sid, str) or not sid or len(sid) > 40:
+        return None
+    x, y = s.get("x"), s.get("y")
+    if not (isinstance(x, int) and not isinstance(x, bool) and 0 <= x <= 3):
+        return None
+    if not (isinstance(y, int) and not isinstance(y, bool) and 0 <= y <= 99):
+        return None
+    out = {"id": sid, "x": x, "y": y}
+    btn = s.get("btn")
+    out["btn"] = btn if isinstance(btn, str) and btn in btn_names else None
+    w = s.get("w") if (isinstance(s.get("w"), int)
+                       and not isinstance(s.get("w"), bool)
+                       and 1 <= s.get("w") <= 4) else 1
+    hh = s.get("h") if (isinstance(s.get("h"), int)
+                        and not isinstance(s.get("h"), bool)
+                        and 1 <= s.get("h") <= 4) else 1
+    if (w, hh) != (1, 1):
+        out["w"], out["h"] = w, hh
+    if s.get("shape") in ("circle", "pill"):
+        out["shape"] = s["shape"]
+    return out
+
+
+def _legacy_slots(buttons, clusters):
+    """
+    Sinh slots từ dữ liệu v1.4 trở về trước (chưa có slots): nút có
+    pos thì giữ vị trí, nút còn lại xếp lần lượt — đúng như giao diện
+    cũ vẫn hiển thị, để nâng cấp không làm mất nút nào khỏi màn hình.
+    """
+    taken = []
+
+    def free(r):
+        if r["x"] + r["w"] > 4:
+            return False
+        return all(not (r["x"] < t["x"] + t["w"] and t["x"] < r["x"] + r["w"]
+                        and r["y"] < t["y"] + t["h"]
+                        and t["y"] < r["y"] + r["h"]) for t in taken)
+
+    for c in clusters:
+        taken.append({"x": c["x"], "y": c["y"],
+                      "w": c["size"], "h": c["size"]})
+    slots = []
+
+    def add(b, r):
+        s = {"id": f"lg{len(slots)}", "btn": b["name"],
+             "x": r["x"], "y": r["y"]}
+        if (r["w"], r["h"]) != (1, 1):
+            s["w"], s["h"] = r["w"], r["h"]
+        if b.get("shape"):
+            s["shape"] = b["shape"]
+        slots.append(s)
+        taken.append(r)
+
+    rest = []
+    for b in buttons:
+        if b.get("pos"):
+            r = {"x": b["pos"]["x"], "y": b["pos"]["y"],
+                 "w": b.get("w", 1), "h": b.get("h", 1)}
+            if free(r):
+                add(b, r)
+                continue
+        rest.append(b)
+    for b in rest:
+        w, h = b.get("w", 1), b.get("h", 1)
+        placed = False
+        y = 0
+        while not placed:
+            for x in range(0, 4 - w + 1):
+                r = {"x": x, "y": y, "w": w, "h": h}
+                if free(r):
+                    add(b, r)
+                    placed = True
+                    break
+            y += 1
+    return slots
+
 def _normalize(data):
     """Chuẩn hóa + kiểm tra schema: bỏ các mục hỏng thay vì làm sập server."""
     if not isinstance(data.get("homes"), list):
@@ -315,8 +400,22 @@ def _normalize(data):
             if cc and cc["id"] not in seen_c:
                 seen_c.add(cc["id"])
                 clusters.append(cc)
+        if "slots" in r:
+            slots, seen_s = [], set()
+            for s in r.get("slots") or []:
+                cs = _clean_slot(s, btn_names)
+                if cs and cs["id"] not in seen_s:
+                    seen_s.add(cs["id"])
+                    slots.append(cs)
+        else:
+            slots = _legacy_slots(buttons, clusters)
+            for b in buttons:
+                b.pop("pos", None)
+                b.pop("w", None)
+                b.pop("h", None)
+                b.pop("shape", None)
         remotes.append({"name": name, "home": home, "buttons": buttons,
-                        "clusters": clusters})
+                        "clusters": clusters, "slots": slots})
     data["remotes"] = remotes
     macros, seen_m = [], set()
     for m in data.get("macros") or []:

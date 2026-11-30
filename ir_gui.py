@@ -137,8 +137,8 @@ STRINGS = {
         "log_tray_on": "Chạy nền (khay hệ thống): {state}",
         "log_tray_hide": "Đã thu app xuống khay hệ thống — app vẫn chạy "
                          "nền, bấm icon ở khay để mở lại.",
-        "log_tray_missing": "Bản này chưa dùng được khay hệ thống (thiếu thư viện {lib})."
-                            "(thiếu thư viện pystray / Pillow).",
+        "log_tray_missing": "Bản này chưa dùng được khay hệ thống "
+                            "(thiếu thư viện {lib}: {detail}).",
         "exit_title": "Server vẫn đang chạy",
         "exit_warn": "Server web vẫn đang chạy. Nếu thoát hẳn, điện "
                      "thoại sẽ không điều khiển được nữa.\n\nBạn muốn "
@@ -227,8 +227,8 @@ STRINGS = {
         "log_tray_hide": "Minimized to the system tray — the app keeps "
                          "running in the background; click the tray "
                          "icon to reopen.",
-        "log_tray_missing": "The system tray is unavailable in this build (missing library: {lib})."
-                            "build (missing pystray / Pillow).",
+        "log_tray_missing": "The system tray is unavailable in this "
+                            "build (missing library {lib}: {detail}).",
         "exit_title": "The server is still running",
         "exit_warn": "The web server is still running. If you quit, "
                      "the phone can no longer control anything.\n\n"
@@ -698,15 +698,18 @@ class App:
     def _tray_available(self):
         if self._tray_ok is None:
             self._tray_missing = None
+            self._tray_err = ""
             try:
                 import pystray  # noqa: F401
-            except Exception:
+            except Exception as e:
                 self._tray_missing = "pystray"
+                self._tray_err = str(e)
             if self._tray_missing is None:
                 try:
                     from PIL import Image  # noqa: F401
-                except Exception:
+                except Exception as e:
                     self._tray_missing = "Pillow"
+                    self._tray_err = str(e)
             self._tray_ok = self._tray_missing is None
         return self._tray_ok
 
@@ -729,7 +732,7 @@ class App:
         if self.tray_icon is not None:
             return True
         if not self._tray_available():
-            self.log(self.t("log_tray_missing").format(lib=getattr(self, "_tray_missing", None) or "pystray/Pillow"))
+            self.log(self.t("log_tray_missing").format(lib=getattr(self, "_tray_missing", None) or "pystray/Pillow", detail=getattr(self, "_tray_err", "") or "?"))
             return False
         try:
             import pystray
@@ -743,7 +746,7 @@ class App:
             return True
         except Exception:
             self.tray_icon = None
-            self.log(self.t("log_tray_missing").format(lib=getattr(self, "_tray_missing", None) or "pystray/Pillow"))
+            self.log(self.t("log_tray_missing").format(lib=getattr(self, "_tray_missing", None) or "pystray/Pillow", detail=getattr(self, "_tray_err", "") or "?"))
             return False
 
     def hide_to_tray(self):

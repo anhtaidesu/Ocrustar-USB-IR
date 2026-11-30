@@ -28,6 +28,34 @@ from ir_model import (DRIVER, get_saved_port, lan_ip, load_data, pw_hash,
                       save_data, scheduler_loop)
 
 
+def cli_selftest():
+    """
+    --selftest: kiểm tra các thư viện đóng gói trong bản EXE (khay hệ
+    thống...) rồi ghi kết quả ra selftest_result.txt cạnh chương trình.
+    Quy trình build trên GitHub chạy bước này để chắc chắn bản phát
+    hành không thiếu thư viện.
+    """
+    if "--selftest" not in sys.argv:
+        return False
+    import json
+    out = {}
+    for mod in ("pystray", "PIL.Image", "six"):
+        try:
+            __import__(mod)
+            out[mod] = "ok"
+        except Exception as e:
+            out[mod] = "FAIL: " + str(e)
+    try:
+        from ir_model import SCRIPT_DIR
+        path = os.path.join(SCRIPT_DIR, "selftest_result.txt")
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(out, f)
+    except Exception:
+        pass
+    print(json.dumps(out))
+    return True
+
+
 def cli_password():
     """Xử lý --set-password / --clear-password. Trả về True nếu đã xử lý."""
     if "--set-password" in sys.argv:
@@ -102,6 +130,8 @@ def run_console():
 
 
 def main():
+    if cli_selftest():
+        return
     if cli_password():
         return
     if "--no-gui" not in sys.argv:

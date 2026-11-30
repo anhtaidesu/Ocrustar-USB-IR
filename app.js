@@ -186,7 +186,7 @@ const I18N = {
     enter_remote_name: 'Nhập tên remote trước đã.',
     sub_belongs: ' — thuộc {home}', sub_editing: ' — đang chỉnh sửa',
     sub_use_hint: ' — chạm vào nút để phát lệnh',
-    layout_title: 'Bố cục nút', layout_sub: 'Sắp xếp nút theo lưới như remote thật.', layout_btn: 'Chỉnh bố cục', layout_hint: 'Kéo nút thả vào ô — nút tự dính vào ô kẻ cho thẳng hàng. Thả lên ô đã có nút thì hai nút đổi chỗ cho nhau.', layout_done: 'Xong', layout_reset: 'Đặt lại', confirm_reset_layout: 'Xóa bố cục đã sắp? Các nút sẽ trở về danh sách mặc định.', layout_saved: 'Đã lưu bố cục', layout_add_cluster: 'Thêm cụm điều hướng', layout_tools_hint: 'Chạm vào một nút để chỉnh kích cỡ / hình dạng; kéo để di chuyển.', layout_cluster_name: 'Cụm điều hướng', layout_size: 'Cỡ', layout_shape: 'Hình', shape_rect: 'Vuông', shape_circle: 'Tròn', shape_pill: 'Thuôn dài', layout_blocked: 'Không đặt được vào đó — đang bị nút khác chiếm.', cluster_unbound: 'Hướng này chưa gắn nút nào.', dir_up: 'Lên', dir_down: 'Xuống', dir_left: 'Trái', dir_right: 'Phải', dir_center: 'Giữa',
+    layout_title: 'Bố cục nút', layout_sub: 'Sắp xếp nút theo lưới như remote thật.', layout_btn: 'Chỉnh bố cục', layout_hint: 'Kéo nút thả vào ô — nút tự dính vào ô kẻ cho thẳng hàng. Thả lên ô đã có nút thì hai nút đổi chỗ cho nhau.', layout_done: 'Xong', layout_reset: 'Đặt lại', confirm_reset_layout: 'Xóa bố cục đã sắp? Các nút sẽ trở về danh sách mặc định.', layout_saved: 'Đã lưu bố cục', layout_add_cluster: 'Thêm cụm điều hướng', layout_tools_hint: 'Chạm vào một ô để gắn chức năng, chỉnh kích cỡ / hình dạng; kéo để di chuyển.', layout_cluster_name: 'Cụm điều hướng', layout_size: 'Cỡ', layout_shape: 'Hình', shape_rect: 'Vuông', shape_circle: 'Tròn', shape_pill: 'Thuôn dài', layout_blocked: 'Không đặt được vào đó — đang bị nút khác chiếm.', cluster_unbound: 'Hướng này chưa gắn nút nào.', dir_up: 'Lên', dir_down: 'Xuống', dir_left: 'Trái', dir_right: 'Phải', dir_center: 'Giữa', slot_func: 'Chức năng', layout_add_slot: 'Thêm nút', slot_empty: 'Chưa gắn', use_no_layout: 'Remote này chưa có nút nào trên màn hình — vào Chỉnh sửa → Chỉnh bố cục để đặt nút từ kho lên.',
     mode_done: 'Xong — dùng remote', mode_edit: 'Chỉnh sửa',
     rename: 'Đổi tên', del: 'Xóa',
     empty_no_buttons_edit: 'Chưa có nút nào — học nút ở form bên dưới.',
@@ -310,7 +310,7 @@ const I18N = {
     enter_remote_name: 'Enter a remote name first.',
     sub_belongs: ' — in {home}', sub_editing: ' — editing',
     sub_use_hint: ' — tap a button to send',
-    layout_title: 'Button layout', layout_sub: 'Arrange buttons on a grid, like a real remote.', layout_btn: 'Edit layout', layout_hint: 'Drag a button onto a cell — it snaps to the grid so everything stays aligned. Dropping onto an occupied cell swaps the two buttons.', layout_done: 'Done', layout_reset: 'Reset', confirm_reset_layout: 'Clear the custom layout? Buttons return to the default list.', layout_saved: 'Layout saved', layout_add_cluster: 'Add navigation cluster', layout_tools_hint: 'Tap a button to resize / reshape it; drag to move it.', layout_cluster_name: 'Navigation cluster', layout_size: 'Size', layout_shape: 'Shape', shape_rect: 'Square', shape_circle: 'Circle', shape_pill: 'Pill', layout_blocked: 'Cannot place it there — another button is in the way.', cluster_unbound: 'This direction has no button bound yet.', dir_up: 'Up', dir_down: 'Down', dir_left: 'Left', dir_right: 'Right', dir_center: 'Center',
+    layout_title: 'Button layout', layout_sub: 'Arrange buttons on a grid, like a real remote.', layout_btn: 'Edit layout', layout_hint: 'Drag a button onto a cell — it snaps to the grid so everything stays aligned. Dropping onto an occupied cell swaps the two buttons.', layout_done: 'Done', layout_reset: 'Reset', confirm_reset_layout: 'Clear the custom layout? Buttons return to the default list.', layout_saved: 'Layout saved', layout_add_cluster: 'Add navigation cluster', layout_tools_hint: 'Tap a tile to bind its function, resize / reshape it; drag to move it.', layout_cluster_name: 'Navigation cluster', layout_size: 'Size', layout_shape: 'Shape', shape_rect: 'Square', shape_circle: 'Circle', shape_pill: 'Pill', layout_blocked: 'Cannot place it there — another button is in the way.', cluster_unbound: 'This direction has no button bound yet.', dir_up: 'Up', dir_down: 'Down', dir_left: 'Left', dir_right: 'Right', dir_center: 'Center', slot_func: 'Function', layout_add_slot: 'Add button', slot_empty: 'Unbound', use_no_layout: 'No buttons on this remote\'s face yet — go to Edit → Edit layout to place buttons from the pool.',
     mode_done: 'Done — use remote', mode_edit: 'Edit',
     rename: 'Rename', del: 'Delete',
     empty_no_buttons_edit: 'No buttons yet — learn buttons in the form below.',
@@ -434,7 +434,7 @@ const I18N = {
     enter_remote_name: '先にリモコン名を入力してください。',
     sub_belongs: ' — {home}に所属', sub_editing: ' — 編集中',
     sub_use_hint: ' — ボタンをタップして送信',
-    layout_title: 'ボタン配置', layout_sub: '本物のリモコンのようにグリッドへ配置。', layout_btn: '配置を編集', layout_hint: 'ボタンをセルへドラッグするとグリッドに吸着してきれいに並びます。埋まっているセルに落とすと2つのボタンが入れ替わります。', layout_done: '完了', layout_reset: 'リセット', confirm_reset_layout: 'カスタム配置を消去しますか？ボタンは既定のリスト表示に戻ります。', layout_saved: '配置を保存しました', layout_add_cluster: '十字キーを追加', layout_tools_hint: 'ボタンをタップするとサイズ／形を変更でき、ドラッグで移動できます。', layout_cluster_name: '十字キー', layout_size: 'サイズ', layout_shape: '形', shape_rect: '四角', shape_circle: '丸', shape_pill: 'ピル型', layout_blocked: 'そこには置けません — 別のボタンがあります。', cluster_unbound: 'この方向にはまだボタンが割り当てられていません。', dir_up: '上', dir_down: '下', dir_left: '左', dir_right: '右', dir_center: '中央',
+    layout_title: 'ボタン配置', layout_sub: '本物のリモコンのようにグリッドへ配置。', layout_btn: '配置を編集', layout_hint: 'ボタンをセルへドラッグするとグリッドに吸着してきれいに並びます。埋まっているセルに落とすと2つのボタンが入れ替わります。', layout_done: '完了', layout_reset: 'リセット', confirm_reset_layout: 'カスタム配置を消去しますか？ボタンは既定のリスト表示に戻ります。', layout_saved: '配置を保存しました', layout_add_cluster: '十字キーを追加', layout_tools_hint: 'セルをタップすると機能の割り当て、サイズ／形の変更ができ、ドラッグで移動できます。', layout_cluster_name: '十字キー', layout_size: 'サイズ', layout_shape: '形', shape_rect: '四角', shape_circle: '丸', shape_pill: 'ピル型', layout_blocked: 'そこには置けません — 別のボタンがあります。', cluster_unbound: 'この方向にはまだボタンが割り当てられていません。', dir_up: '上', dir_down: '下', dir_left: '左', dir_right: '右', dir_center: '中央', slot_func: '機能', layout_add_slot: 'ボタンを追加', slot_empty: '未割当', use_no_layout: 'このリモコンの画面にはまだボタンがありません — 編集 → 配置を編集 からプールのボタンを配置してください。',
     mode_done: '完了 — リモコンを使う', mode_edit: '編集',
     rename: '名前変更', del: '削除',
     empty_no_buttons_edit: 'ボタンがまだありません — 下のフォームで学習してください。',
@@ -558,7 +558,7 @@ const I18N = {
     enter_remote_name: '请先输入遥控器名称。',
     sub_belongs: ' — 属于{home}', sub_editing: ' — 正在编辑',
     sub_use_hint: ' — 点击按钮发送命令',
-    layout_title: '按钮布局', layout_sub: '像真实遥控器一样把按钮排在网格上。', layout_btn: '编辑布局', layout_hint: '把按钮拖到格子里——会自动吸附对齐。放到已有按钮的格子上时，两个按钮会交换位置。', layout_done: '完成', layout_reset: '重置', confirm_reset_layout: '要清除自定义布局吗？按钮将恢复默认列表。', layout_saved: '布局已保存', layout_add_cluster: '添加导航键组', layout_tools_hint: '点按按钮可调整大小／形状；拖动可移动。', layout_cluster_name: '导航键组', layout_size: '大小', layout_shape: '形状', shape_rect: '方形', shape_circle: '圆形', shape_pill: '胶囊形', layout_blocked: '放不下——被其他按钮挡住了。', cluster_unbound: '这个方向还没有绑定按钮。', dir_up: '上', dir_down: '下', dir_left: '左', dir_right: '右', dir_center: '中间',
+    layout_title: '按钮布局', layout_sub: '像真实遥控器一样把按钮排在网格上。', layout_btn: '编辑布局', layout_hint: '把按钮拖到格子里——会自动吸附对齐。放到已有按钮的格子上时，两个按钮会交换位置。', layout_done: '完成', layout_reset: '重置', confirm_reset_layout: '要清除自定义布局吗？按钮将恢复默认列表。', layout_saved: '布局已保存', layout_add_cluster: '添加导航键组', layout_tools_hint: '点按格子可绑定功能、调整大小／形状；拖动可移动。', layout_cluster_name: '导航键组', layout_size: '大小', layout_shape: '形状', shape_rect: '方形', shape_circle: '圆形', shape_pill: '胶囊形', layout_blocked: '放不下——被其他按钮挡住了。', cluster_unbound: '这个方向还没有绑定按钮。', dir_up: '上', dir_down: '下', dir_left: '左', dir_right: '右', dir_center: '中间', slot_func: '功能', layout_add_slot: '添加按钮', slot_empty: '未绑定', use_no_layout: '这个遥控器的界面上还没有按钮——请到 编辑 → 编辑布局 从按钮库放置。',
     mode_done: '完成 — 使用遥控器', mode_edit: '编辑',
     rename: '重命名', del: '删除',
     empty_no_buttons_edit: '还没有按钮 — 在下方表单中学习按钮。',
@@ -682,7 +682,7 @@ const I18N = {
     enter_remote_name: '먼저 리모컨 이름을 입력하세요.',
     sub_belongs: ' — {home} 소속', sub_editing: ' — 편집 중',
     sub_use_hint: ' — 버튼을 눌러 전송',
-    layout_title: '버튼 배치', layout_sub: '진짜 리모컨처럼 그리드에 버튼을 배치해요.', layout_btn: '배치 편집', layout_hint: '버튼을 셀로 드래그하면 그리드에 딱 붙어 정렬돼요. 이미 버튼이 있는 셀에 놓으면 두 버튼이 자리를 바꿔요.', layout_done: '완료', layout_reset: '초기화', confirm_reset_layout: '사용자 배치를 지울까요? 버튼이 기본 목록으로 돌아가요.', layout_saved: '배치가 저장됐어요', layout_add_cluster: '방향키 묶음 추가', layout_tools_hint: '버튼을 누르면 크기／모양을 바꾸고, 드래그하면 이동해요.', layout_cluster_name: '방향키 묶음', layout_size: '크기', layout_shape: '모양', shape_rect: '사각형', shape_circle: '원형', shape_pill: '알약형', layout_blocked: '거기에는 놓을 수 없어요 — 다른 버튼이 있어요.', cluster_unbound: '이 방향에는 아직 버튼이 연결되지 않았어요.', dir_up: '위', dir_down: '아래', dir_left: '왼쪽', dir_right: '오른쪽', dir_center: '가운데',
+    layout_title: '버튼 배치', layout_sub: '진짜 리모컨처럼 그리드에 버튼을 배치해요.', layout_btn: '배치 편집', layout_hint: '버튼을 셀로 드래그하면 그리드에 딱 붙어 정렬돼요. 이미 버튼이 있는 셀에 놓으면 두 버튼이 자리를 바꿔요.', layout_done: '완료', layout_reset: '초기화', confirm_reset_layout: '사용자 배치를 지울까요? 버튼이 기본 목록으로 돌아가요.', layout_saved: '배치가 저장됐어요', layout_add_cluster: '방향키 묶음 추가', layout_tools_hint: '셀을 누르면 기능 연결, 크기／모양 변경이 되고, 드래그하면 이동해요.', layout_cluster_name: '방향키 묶음', layout_size: '크기', layout_shape: '모양', shape_rect: '사각형', shape_circle: '원형', shape_pill: '알약형', layout_blocked: '거기에는 놓을 수 없어요 — 다른 버튼이 있어요.', cluster_unbound: '이 방향에는 아직 버튼이 연결되지 않았어요.', dir_up: '위', dir_down: '아래', dir_left: '왼쪽', dir_right: '오른쪽', dir_center: '가운데', slot_func: '기능', layout_add_slot: '버튼 추가', slot_empty: '연결 안 됨', use_no_layout: '이 리모컨 화면에 아직 버튼이 없어요 — 편집 → 배치 편집에서 보관함의 버튼을 배치하세요.',
     mode_done: '완료 — 리모컨 사용', mode_edit: '편집',
     rename: '이름 변경', del: '삭제',
     empty_no_buttons_edit: '아직 버튼이 없습니다 — 아래 양식에서 버튼을 학습하세요.',
@@ -950,14 +950,21 @@ function renderRemote() {
 
   const grid = document.getElementById('button-grid');
   grid.innerHTML = '';
-  document.getElementById('use-empty').classList.toggle('hidden', rm.buttons.length > 0);
-  const lay = computeLayout(rm);
-  const useBoard = rm.buttons.some(b => b.pos) || (rm.clusters || []).length > 0;
+  const allSlots = rm.slots || [];
+  const allClusters = rm.clusters || [];
+  const visSlots = allSlots.filter(s => s.btn);
+  const useBoard = allSlots.length > 0 || allClusters.length > 0;
   grid.classList.toggle('board', useBoard);
+  const ue = document.getElementById('use-empty');
+  const visCount = visSlots.length + allClusters.length;
+  ue.classList.toggle('hidden', visCount > 0);
+  if (!visCount) {
+    ue.textContent = rm.buttons.length ? t('use_no_layout') : t('use_empty');
+  }
   if (useBoard) {
     let maxY = 0;
-    Object.values(lay.btns).forEach(r => { maxY = Math.max(maxY, r.y + r.h); });
-    lay.clusters.forEach(r => { maxY = Math.max(maxY, r.y + r.h); });
+    visSlots.forEach(s => { maxY = Math.max(maxY, s.y + (s.h || 1)); });
+    allClusters.forEach(c => { maxY = Math.max(maxY, c.y + c.size); });
     for (let y = 0; y < maxY; y++) for (let x = 0; x < LAYOUT_COLS; x++) {
       const c = document.createElement('div');
       c.className = 'cell';
@@ -965,15 +972,13 @@ function renderRemote() {
       grid.appendChild(c);
     }
   }
-  rm.buttons.forEach(b => {
+  visSlots.forEach(s => {
+    const b = {name: s.btn};
     const el = document.createElement('div');
     el.className = 'btn';
-    if (useBoard) {
-      const r = lay.btns[b.name];
-      el.style.gridColumn = (r.x + 1) + ' / span ' + r.w;
-      el.style.gridRow = (r.y + 1) + ' / span ' + r.h;
-      if (r.shape && r.shape !== 'rect') el.classList.add('shape-' + r.shape);
-    }
+    el.style.gridColumn = (s.x + 1) + ' / span ' + (s.w || 1);
+    el.style.gridRow = (s.y + 1) + ' / span ' + (s.h || 1);
+    if (s.shape) el.classList.add('shape-' + s.shape);
     const ic = document.createElement('div');
     ic.className = 'ic'; ic.innerHTML = iconFor(b.name);
     const lb = document.createElement('div');
@@ -986,7 +991,7 @@ function renderRemote() {
     grid.appendChild(el);
   });
   if (useBoard) {
-    lay.clusters.forEach(c => grid.appendChild(buildClusterEl(c, null)));
+    allClusters.forEach(c => grid.appendChild(buildClusterEl(c, null)));
   }
 
   const list = document.getElementById('edit-list');
@@ -1001,18 +1006,6 @@ function renderRemote() {
     const label = document.createElement('div');
     label.className = 'grow'; label.textContent = b.name;
     row.appendChild(ic); row.appendChild(label);
-    const up = document.createElement('button'); up.textContent = '↑';
-    up.disabled = i === 0;
-    up.addEventListener('click', async () => {
-      await api('/api/move', {remote: current, name: b.name, dir: -1});
-      await refresh(); renderRemote();
-    });
-    const down = document.createElement('button'); down.textContent = '↓';
-    down.disabled = i === rm.buttons.length - 1;
-    down.addEventListener('click', async () => {
-      await api('/api/move', {remote: current, name: b.name, dir: 1});
-      await refresh(); renderRemote();
-    });
     const ren = document.createElement('button'); ren.textContent = t('rename');
     ren.addEventListener('click', async () => {
       const nn = prompt(t('prompt_btn_name'), b.name);
@@ -1030,7 +1023,6 @@ function renderRemote() {
       toast(res.msg, res.ok ? 'ok' : 'err');
       await refresh(); renderRemote();
     });
-    row.appendChild(up); row.appendChild(down);
     row.appendChild(ren); row.appendChild(del);
     list.appendChild(row);
   });
@@ -1051,146 +1043,166 @@ document.getElementById('mode-btn').addEventListener('click', () => {
   editing = !editing; renderRemote();
 });
 
-// ---------- Bố cục nút: lưới, kéo thả dính ô, cụm điều hướng ----------
+// ---------- Bố cục nút: kho nút + ô đặt (slots) + cụm điều hướng ----------
 const LAYOUT_COLS = 4;
 const SHAPES = ['rect', 'circle', 'pill'];
 let layoutEdit = null;
 
 function rectsOverlap(a, b) {
-  return a.x < b.x + b.w && b.x < a.x + a.w &&
-         a.y < b.y + b.h && b.y < a.y + a.h;
+  return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 }
 
-function computeLayout(rm) {
-  const taken = [];
-  const btns = {};
-  const clusters = [];
-  const fits = r => r.x + r.w <= LAYOUT_COLS &&
-                    !taken.some(t => rectsOverlap(r, t));
-  (rm.clusters || []).forEach(c => {
-    const r = {id: c.id, x: c.x, y: c.y, w: c.size, h: c.size, size: c.size,
-               up: c.up, down: c.down, left: c.left, right: c.right,
-               center: c.center};
-    if (fits(r)) { taken.push(r); clusters.push(r); }
-  });
-  rm.buttons.forEach(b => {
-    if (!b.pos) return;
-    const r = {x: b.pos.x, y: b.pos.y, w: b.w || 1, h: b.h || 1,
-               shape: b.shape || 'rect'};
-    if (fits(r)) { taken.push(r); btns[b.name] = r; }
-  });
-  rm.buttons.forEach(b => {
-    if (btns[b.name]) return;
-    const w = b.w || 1, h = b.h || 1;
-    let done = false;
-    for (let y = 0; !done; y++) {
-      for (let x = 0; x + w <= LAYOUT_COLS; x++) {
-        const r = {x, y, w, h, shape: b.shape || 'rect'};
-        if (fits(r)) { taken.push(r); btns[b.name] = r; done = true; break; }
-      }
-    }
-  });
-  return {btns, clusters};
+function polarPt(cx, cy, r, deg) {
+  const rad = (deg - 90) * Math.PI / 180;
+  return [cx + r * Math.cos(rad), cy + r * Math.sin(rad)];
 }
 
-// ----- Cụm điều hướng (vòng khuyết tâm) -----
-const SVGNS = 'http://www.w3.org/2000/svg';
-function polarPt(r, deg) {
-  const rad = deg * Math.PI / 180;
-  return [50 + r * Math.sin(rad), 50 - r * Math.cos(rad)];
+function arcSeg(cx, cy, rOut, rIn, a0, a1) {
+  const [x0, y0] = polarPt(cx, cy, rOut, a0);
+  const [x1, y1] = polarPt(cx, cy, rOut, a1);
+  const [x2, y2] = polarPt(cx, cy, rIn, a1);
+  const [x3, y3] = polarPt(cx, cy, rIn, a0);
+  const large = (a1 - a0) > 180 ? 1 : 0;
+  return `M ${x0.toFixed(1)} ${y0.toFixed(1)} A ${rOut} ${rOut} 0 ${large} 1 ${x1.toFixed(1)} ${y1.toFixed(1)} L ${x2.toFixed(1)} ${y2.toFixed(1)} A ${rIn} ${rIn} 0 ${large} 0 ${x3.toFixed(1)} ${y3.toFixed(1)} Z`;
 }
-function arcSeg(a0, a1, R, r) {
-  const p0 = polarPt(R, a0), p1 = polarPt(R, a1);
-  const p2 = polarPt(r, a1), p3 = polarPt(r, a0);
-  return 'M' + p0[0].toFixed(1) + ',' + p0[1].toFixed(1) +
-    ' A' + R + ',' + R + ' 0 0 1 ' + p1[0].toFixed(1) + ',' + p1[1].toFixed(1) +
-    ' L' + p2[0].toFixed(1) + ',' + p2[1].toFixed(1) +
-    ' A' + r + ',' + r + ' 0 0 0 ' + p3[0].toFixed(1) + ',' + p3[1].toFixed(1) + ' Z';
-}
+
 function buildClusterEl(c, onSeg) {
   const wrap = document.createElement('div');
   wrap.className = 'cluster';
   wrap.style.gridColumn = (c.x + 1) + ' / span ' + c.size;
   wrap.style.gridRow = (c.y + 1) + ' / span ' + c.size;
-  const svg = document.createElementNS(SVGNS, 'svg');
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('viewBox', '0 0 100 100');
   svg.classList.add('cluster-svg');
-  [['up', '▲', 0], ['right', '▶', 90], ['down', '▼', 180], ['left', '◀', 270]]
-    .forEach(([key, arrow, ang]) => {
-      const path = document.createElementNS(SVGNS, 'path');
-      path.setAttribute('d', arcSeg(ang - 42, ang + 42, 49, 31));
-      path.classList.add('seg');
-      path.dataset.dir = key;
-      svg.appendChild(path);
-      const pt = polarPt(40, ang);
-      const tx = document.createElementNS(SVGNS, 'text');
-      tx.setAttribute('x', pt[0]); tx.setAttribute('y', pt[1] + 3.5);
-      tx.setAttribute('text-anchor', 'middle');
-      tx.classList.add('seg-lb');
-      tx.textContent = arrow;
-      svg.appendChild(tx);
-    });
-  const center = document.createElementNS(SVGNS, 'circle');
-  center.setAttribute('cx', 50); center.setAttribute('cy', 50);
-  center.setAttribute('r', 27);
-  center.classList.add('seg');
-  center.dataset.dir = 'center';
-  svg.appendChild(center);
-  const cl = document.createElementNS(SVGNS, 'text');
-  cl.setAttribute('x', 50); cl.setAttribute('y', 53.5);
-  cl.setAttribute('text-anchor', 'middle');
-  cl.classList.add('seg-lb'); cl.classList.add('center-lb');
-  cl.textContent = c.center
-    ? (c.center.length > 7 ? c.center.slice(0, 7) + '…' : c.center) : 'OK';
-  svg.appendChild(cl);
-  svg.addEventListener('click', e => {
-    const seg = e.target.closest ? e.target.closest('.seg') : null;
-    if (!seg) return;
-    const dir = seg.dataset.dir;
-    if (onSeg) { onSeg(dir, seg); return; }
-    const name = c[dir];
-    if (!name) { toast(t('cluster_unbound'), 'err'); return; }
-    sendButton(name, seg);
+  const defs = [
+    ['up', -42, 42, '▲'], ['right', 48, 132, '▶'],
+    ['down', 138, 222, '▼'], ['left', 228, 312, '◀'],
+  ];
+  defs.forEach(([dir, a0, a1, arrow]) => {
+    const p = document.createElementNS(NS, 'path');
+    p.setAttribute('d', arcSeg(50, 50, 49, 31, a0, a1));
+    p.setAttribute('class', 'seg');
+    p.dataset.dir = dir;
+    const [lx, ly] = polarPt(50, 50, 40, (a0 + a1) / 2);
+    const tx = document.createElementNS(NS, 'text');
+    tx.setAttribute('x', lx.toFixed(1)); tx.setAttribute('y', (ly + 3).toFixed(1));
+    tx.setAttribute('class', 'seg-lb');
+    tx.textContent = arrow;
+    p.addEventListener('click', () => clusterSegTap(c, dir, p, onSeg));
+    svg.appendChild(p); svg.appendChild(tx);
   });
+  const cen = document.createElementNS(NS, 'circle');
+  cen.setAttribute('cx', 50); cen.setAttribute('cy', 50); cen.setAttribute('r', 27);
+  cen.setAttribute('class', 'seg');
+  cen.dataset.dir = 'center';
+  const ct = document.createElementNS(NS, 'text');
+  ct.setAttribute('x', 50); ct.setAttribute('y', 53);
+  ct.setAttribute('class', 'seg-lb center');
+  const cname = c.center || 'OK';
+  ct.textContent = cname.length > 7 ? cname.slice(0, 7) + '…' : cname;
+  cen.addEventListener('click', () => clusterSegTap(c, 'center', cen, onSeg));
+  svg.appendChild(cen); svg.appendChild(ct);
   wrap.appendChild(svg);
   return wrap;
 }
 
-// ----- Trình chỉnh bố cục -----
+function clusterSegTap(c, dir, el, onSeg) {
+  if (onSeg) { onSeg(c, dir); return; }
+  const name = c[dir];
+  if (!name) { toast(t('cluster_unbound'), 'err'); return; }
+  sendButton(name, el);
+}
+
 function layoutItemRect(ref) {
-  if (!layoutEdit) return null;
-  if (ref.type === 'btn') return layoutEdit.btns[ref.name];
+  if (!layoutEdit || !ref) return null;
+  if (ref.type === 'slot') return layoutEdit.slots.find(s => s.id === ref.id) || null;
   return layoutEdit.clusters.find(c => c.id === ref.id) || null;
 }
+
 function layoutAllRects(exceptRef) {
   const out = [];
-  Object.entries(layoutEdit.btns).forEach(([n, r]) => {
-    if (!(exceptRef && exceptRef.type === 'btn' && exceptRef.name === n))
-      out.push({ref: {type: 'btn', name: n}, rect: r});
+  layoutEdit.slots.forEach(s => {
+    if (!(exceptRef && exceptRef.type === 'slot' && exceptRef.id === s.id)) {
+      out.push({ref: {type: 'slot', id: s.id}, rect: s});
+    }
   });
   layoutEdit.clusters.forEach(c => {
-    if (!(exceptRef && exceptRef.type === 'cluster' && exceptRef.id === c.id))
+    if (!(exceptRef && exceptRef.type === 'cluster' && exceptRef.id === c.id)) {
       out.push({ref: {type: 'cluster', id: c.id}, rect: c});
+    }
   });
   return out;
 }
+
 function layoutRows() {
   let maxY = 3;
   if (layoutEdit) {
-    Object.values(layoutEdit.btns)
-      .forEach(r => { maxY = Math.max(maxY, r.y + r.h - 1); });
-    layoutEdit.clusters
-      .forEach(r => { maxY = Math.max(maxY, r.y + r.h - 1); });
+    layoutEdit.slots.forEach(r => { maxY = Math.max(maxY, r.y + r.h - 1); });
+    layoutEdit.clusters.forEach(r => { maxY = Math.max(maxY, r.y + r.h - 1); });
   }
   return maxY + 2;
 }
+
+function slotPayload() {
+  return layoutEdit.slots.map(s => {
+    const p = {id: s.id, btn: s.btn, x: s.x, y: s.y};
+    if (s.w !== 1 || s.h !== 1) { p.w = s.w; p.h = s.h; }
+    if (s.shape && s.shape !== 'rect') p.shape = s.shape;
+    return p;
+  });
+}
+
+function clusterPayload() {
+  return layoutEdit.clusters.map(c => ({
+    id: c.id, x: c.x, y: c.y, size: c.size,
+    up: c.up, down: c.down, left: c.left, right: c.right, center: c.center,
+  }));
+}
+
+function applyLayoutToState() {
+  const rm = getRemote(current);
+  if (!rm || !layoutEdit) return;
+  rm.slots = slotPayload();
+  rm.clusters = clusterPayload();
+}
+
+async function saveLayout() {
+  if (!layoutEdit) return false;
+  const res = await api('/api/set_layout',
+    {remote: current, slots: slotPayload(), clusters: clusterPayload()});
+  if (!res.ok) {
+    toast(res.msg || 'Lỗi', 'err');
+    await refresh();
+    const rm = getRemote(current);
+    if (rm && layoutEdit) {
+      layoutEdit.slots = (rm.slots || []).map(s => ({
+        id: s.id, btn: s.btn || null, x: s.x, y: s.y,
+        w: s.w || 1, h: s.h || 1, shape: s.shape || 'rect'}));
+      layoutEdit.clusters = (rm.clusters || []).map(c => ({
+        id: c.id, x: c.x, y: c.y, size: c.size, w: c.size, h: c.size,
+        up: c.up, down: c.down, left: c.left, right: c.right,
+        center: c.center}));
+      renderLayoutBoard();
+      renderLayoutTools();
+    }
+    return false;
+  }
+  applyLayoutToState();
+  return true;
+}
+
 function openLayoutEditor() {
   const rm = getRemote(current);
   if (!rm) return;
-  const lay = computeLayout(rm);
   layoutEdit = {
-    btns: JSON.parse(JSON.stringify(lay.btns)),
-    clusters: JSON.parse(JSON.stringify(lay.clusters)),
+    slots: (rm.slots || []).map(s => ({
+      id: s.id, btn: s.btn || null, x: s.x, y: s.y,
+      w: s.w || 1, h: s.h || 1, shape: s.shape || 'rect'})),
+    clusters: (rm.clusters || []).map(c => ({
+      id: c.id, x: c.x, y: c.y, size: c.size, w: c.size, h: c.size,
+      up: c.up, down: c.down, left: c.left, right: c.right,
+      center: c.center})),
     selected: null,
   };
   document.getElementById('layout-editor').classList.remove('hidden');
@@ -1199,102 +1211,128 @@ function openLayoutEditor() {
   renderLayoutBoard();
   renderLayoutTools();
 }
+
 function closeLayoutEditor() {
   layoutEdit = null;
   document.getElementById('layout-editor').classList.add('hidden');
   document.getElementById('layout-open-btn').classList.remove('hidden');
   document.getElementById('edit-list').classList.remove('hidden');
-  const tools = document.getElementById('layout-tools');
-  if (tools) tools.innerHTML = '';
 }
+
 function renderLayoutBoard() {
-  if (!layoutEdit) return;
   const board = document.getElementById('layout-board');
-  const rm = getRemote(current);
   board.innerHTML = '';
   const rows = layoutRows();
-  for (let y = 0; y < rows; y++) for (let x = 0; x < LAYOUT_COLS; x++) {
-    const c = document.createElement('div');
-    c.className = 'cell';
-    c.dataset.x = x; c.dataset.y = y;
-    c.style.gridColumn = x + 1; c.style.gridRow = y + 1;
-    board.appendChild(c);
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < LAYOUT_COLS; x++) {
+      const c = document.createElement('div');
+      c.className = 'cell';
+      c.style.gridColumn = x + 1;
+      c.style.gridRow = y + 1;
+      board.appendChild(c);
+    }
   }
-  rm.buttons.forEach(b => {
-    const r = layoutEdit.btns[b.name];
-    if (!r) return;
+  layoutEdit.slots.forEach(s => {
     const el = document.createElement('div');
-    el.className = 'btn drag';
-    if (r.shape && r.shape !== 'rect') el.classList.add('shape-' + r.shape);
-    if (layoutEdit.selected && layoutEdit.selected.type === 'btn' &&
-        layoutEdit.selected.name === b.name) el.classList.add('sel');
-    el.style.gridColumn = (r.x + 1) + ' / span ' + r.w;
-    el.style.gridRow = (r.y + 1) + ' / span ' + r.h;
-    const ic = document.createElement('div');
-    ic.className = 'ic'; ic.innerHTML = iconFor(b.name);
-    const lb = document.createElement('div');
-    lb.className = 'lb'; lb.textContent = b.name;
-    el.appendChild(ic); el.appendChild(lb);
-    attachLayoutDrag(el, {type: 'btn', name: b.name});
+    el.className = 'btn drag' + (s.shape !== 'rect' ? ' shape-' + s.shape : '')
+      + (!s.btn ? ' slot-empty' : '');
+    if (layoutEdit.selected && layoutEdit.selected.type === 'slot'
+        && layoutEdit.selected.id === s.id) {
+      el.classList.add('sel');
+    }
+    el.style.gridColumn = (s.x + 1) + ' / span ' + s.w;
+    el.style.gridRow = (s.y + 1) + ' / span ' + s.h;
+    if (s.btn) {
+      const ic = document.createElement('div');
+      ic.className = 'ic'; ic.innerHTML = iconFor(s.btn);
+      const lb = document.createElement('div');
+      lb.className = 'lb'; lb.textContent = s.btn;
+      el.appendChild(ic); el.appendChild(lb);
+    } else {
+      const pl = document.createElement('div');
+      pl.className = 'plus'; pl.textContent = '+';
+      const lb = document.createElement('div');
+      lb.className = 'lb'; lb.textContent = t('slot_empty');
+      el.appendChild(pl); el.appendChild(lb);
+    }
+    attachLayoutDrag(el, {type: 'slot', id: s.id});
     board.appendChild(el);
   });
   layoutEdit.clusters.forEach(c => {
-    const el = buildClusterEl(c, () => {});
+    const el = buildClusterEl(c, (cl, dir) => {
+      selectLayoutItem({type: 'cluster', id: cl.id});
+    });
     el.classList.add('drag');
-    if (layoutEdit.selected && layoutEdit.selected.type === 'cluster' &&
-        layoutEdit.selected.id === c.id) el.classList.add('sel');
+    if (layoutEdit.selected && layoutEdit.selected.type === 'cluster'
+        && layoutEdit.selected.id === c.id) {
+      el.classList.add('sel');
+    }
     attachLayoutDrag(el, {type: 'cluster', id: c.id});
     board.appendChild(el);
   });
 }
+
 function selectLayoutItem(ref) {
-  if (!layoutEdit) return;
   layoutEdit.selected = ref;
   renderLayoutBoard();
   renderLayoutTools();
 }
+
 function attachLayoutDrag(el, ref) {
   el.addEventListener('pointerdown', e => {
     if (!layoutEdit) return;
-    e.preventDefault();
+    const item = layoutItemRect(ref);
+    if (!item) return;
     const board = document.getElementById('layout-board');
     const rect = board.getBoundingClientRect();
     const gap = parseFloat(getComputedStyle(board).gap) || 11;
     const step = (rect.width + gap) / LAYOUT_COLS;
-    const startX = e.clientX, startY = e.clientY;
-    const item = layoutItemRect(ref);
-    if (!item) return;
+    const cellW = step - gap;
     const from = {x: item.x, y: item.y, w: item.w, h: item.h};
-    let target = {x: from.x, y: from.y};
+    const startX = e.clientX, startY = e.clientY;
+    let target = null;
     let moved = false;
     el.classList.add('dragging');
     try { el.setPointerCapture(e.pointerId); } catch (err) {}
-    const move = ev => {
-      const dx = ev.clientX - startX, dy = ev.clientY - startY;
-      if (Math.abs(dx) + Math.abs(dy) > 6) moved = true;
-      el.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
+    e.preventDefault();
+    const cells = [...board.querySelectorAll('.cell')];
+    function markCells() {
+      cells.forEach(c => c.classList.remove('hl'));
+      if (!target) return;
+      for (let yy = target.y; yy < target.y + from.h; yy++) {
+        for (let xx = target.x; xx < target.x + from.w; xx++) {
+          const idx = yy * LAYOUT_COLS + xx;
+          if (cells[idx]) cells[idx].classList.add('hl');
+        }
+      }
+    }
+    function move(ev) {
+      const dx = ev.clientX - startX;
+      const dy = ev.clientY - startY;
+      if (Math.abs(ev.clientX - startX) + Math.abs(ev.clientY - startY) > 6) {
+        moved = true;
+      }
+      el.style.transform = `translate(${dx}px, ${dy}px)`;
+      const cx = ev.clientX - rect.left - (from.w * cellW + (from.w - 1) * gap) / 2;
+      const cy = ev.clientY - rect.top - (from.h * cellW + (from.h - 1) * gap) / 2;
       target = {
-        x: Math.min(LAYOUT_COLS - from.w,
-                    Math.max(0, Math.floor((ev.clientX - rect.left) / step))),
-        y: Math.min(layoutRows() - from.h,
-                    Math.max(0, Math.floor((ev.clientY - rect.top) / step))),
+        x: Math.max(0, Math.min(LAYOUT_COLS - from.w, Math.floor(cx / step + 0.5))),
+        y: Math.max(0, Math.min(layoutRows() - from.h, Math.floor(cy / step + 0.5))),
       };
-      board.querySelectorAll('.cell').forEach(c => {
-        const cx = +c.dataset.x, cy = +c.dataset.y;
-        c.classList.toggle('hl', cx >= target.x && cx < target.x + from.w &&
-                                 cy >= target.y && cy < target.y + from.h);
-      });
-    };
-    const up = () => {
+      markCells();
+    }
+    function up(ev) {
       el.removeEventListener('pointermove', move);
       el.removeEventListener('pointerup', up);
       el.removeEventListener('pointercancel', up);
       el.classList.remove('dragging');
       el.style.transform = '';
-      board.querySelectorAll('.cell.hl')
-        .forEach(c => c.classList.remove('hl'));
-      if (!moved) { selectLayoutItem(ref); return; }
-      if (target.x === from.x && target.y === from.y) {
+      cells.forEach(c => c.classList.remove('hl'));
+      if (!moved) {
+        selectLayoutItem(ref);
+        return;
+      }
+      if (!target || (target.x === from.x && target.y === from.y)) {
         renderLayoutBoard();
         return;
       }
@@ -1302,230 +1340,244 @@ function attachLayoutDrag(el, ref) {
       const others = layoutAllRects(ref);
       const hits = others.filter(o => rectsOverlap(cand, o.rect));
       let ok = false;
-      if (hits.length === 0) {
-        item.x = cand.x; item.y = cand.y; ok = true;
+      if (!hits.length) {
+        item.x = cand.x; item.y = cand.y;
+        ok = true;
       } else if (hits.length === 1) {
-        const other = hits[0];
-        const back = {x: from.x, y: from.y,
-                      w: other.rect.w, h: other.rect.h};
-        const rest = others.filter(o => o !== other);
-        if (back.x + back.w <= LAYOUT_COLS &&
-            !rest.some(o => rectsOverlap(back, o.rect)) &&
-            !rectsOverlap(back, cand)) {
-          other.rect.x = from.x; other.rect.y = from.y;
+        const o = hits[0].rect;
+        const back = {x: from.x, y: from.y, w: o.w, h: o.h};
+        const rest = others.filter(x => x !== hits[0]);
+        if (back.x + back.w <= LAYOUT_COLS
+            && !rest.some(x => rectsOverlap(back, x.rect))) {
+          o.x = back.x; o.y = back.y;
           item.x = cand.x; item.y = cand.y;
           ok = true;
         }
       }
       if (!ok) toast(t('layout_blocked'), 'err');
-      layoutEdit.selected = ref;
       renderLayoutBoard();
-      renderLayoutTools();
       if (ok) saveLayout();
-    };
+    }
     el.addEventListener('pointermove', move);
     el.addEventListener('pointerup', up);
     el.addEventListener('pointercancel', up);
   });
 }
-async function saveLayout() {
-  if (!layoutEdit) return;
-  const positions = Object.entries(layoutEdit.btns).map(([name, r]) => {
-    const p = {name, x: r.x, y: r.y};
-    if (r.w !== 1 || r.h !== 1) { p.w = r.w; p.h = r.h; }
-    if (r.shape && r.shape !== 'rect') p.shape = r.shape;
-    return p;
-  });
-  const clusters = layoutEdit.clusters.map(c => ({
-    id: c.id, x: c.x, y: c.y, size: c.size,
-    up: c.up, down: c.down, left: c.left, right: c.right, center: c.center,
-  }));
-  const res = await api('/api/set_layout',
-    {remote: current, positions, clusters});
-  if (!res.ok) {
-    toast(res.msg, 'err');
-    await refresh();
-    if (layoutEdit) {
-      const lay = computeLayout(getRemote(current));
-      layoutEdit.btns = lay.btns;
-      layoutEdit.clusters = lay.clusters;
-      renderLayoutBoard();
-      renderLayoutTools();
-    }
-  }
+
+function stepper(label, val, fn) {
+  const g = document.createElement('div');
+  g.className = 'grp';
+  const l = document.createElement('span');
+  l.className = 'gl'; l.textContent = label;
+  const minus = document.createElement('button');
+  minus.textContent = '−';
+  minus.addEventListener('click', () => fn(-1));
+  const v = document.createElement('span');
+  v.className = 'gv'; v.textContent = val;
+  const plus = document.createElement('button');
+  plus.textContent = '+';
+  plus.addEventListener('click', () => fn(1));
+  g.appendChild(l); g.appendChild(minus); g.appendChild(v); g.appendChild(plus);
+  return g;
 }
-function mkStepper(label, val, decFn, incFn) {
-  const grp = document.createElement('div');
-  grp.className = 'grp';
-  const lb = document.createElement('span');
-  lb.textContent = label;
-  const dec = document.createElement('button');
-  dec.textContent = '−';
-  dec.addEventListener('click', decFn);
-  const v = document.createElement('b');
-  v.textContent = val;
-  const inc = document.createElement('button');
-  inc.textContent = '+';
-  inc.addEventListener('click', incFn);
-  grp.appendChild(lb); grp.appendChild(dec);
-  grp.appendChild(v); grp.appendChild(inc);
-  return grp;
-}
+
 function resizeSelected(dw, dh) {
-  const ref = layoutEdit.selected;
-  if (!ref) return;
-  const item = layoutItemRect(ref);
+  const item = layoutItemRect(layoutEdit.selected);
+  if (!item) return;
   const cand = {x: item.x, y: item.y,
-                w: Math.min(4, Math.max(1, item.w + dw)),
-                h: Math.min(4, Math.max(1, item.h + dh))};
-  if (cand.x + cand.w > LAYOUT_COLS ||
-      layoutAllRects(ref).some(o => rectsOverlap(cand, o.rect))) {
+                w: Math.max(1, Math.min(4, item.w + dw)),
+                h: Math.max(1, Math.min(4, item.h + dh))};
+  if (cand.x + cand.w > LAYOUT_COLS) { toast(t('layout_blocked'), 'err'); return; }
+  const others = layoutAllRects(layoutEdit.selected).map(o => o.rect);
+  if (others.some(o => rectsOverlap(cand, o))) {
     toast(t('layout_blocked'), 'err');
     return;
   }
   item.w = cand.w; item.h = cand.h;
-  renderLayoutBoard(); renderLayoutTools(); saveLayout();
+  renderLayoutBoard();
+  renderLayoutTools();
+  saveLayout();
 }
-function cycleShape() {
-  const ref = layoutEdit.selected;
-  if (!ref || ref.type !== 'btn') return;
-  const item = layoutItemRect(ref);
-  const cur = SHAPES.indexOf(item.shape || 'rect');
-  item.shape = SHAPES[(cur + 1) % SHAPES.length];
-  renderLayoutBoard(); renderLayoutTools(); saveLayout();
-}
-function resizeCluster(d) {
-  const ref = layoutEdit.selected;
-  if (!ref || ref.type !== 'cluster') return;
-  const item = layoutItemRect(ref);
-  const size = Math.min(3, Math.max(2, item.size + d));
-  if (size === item.size) return;
-  const cand = {x: item.x, y: item.y, w: size, h: size};
-  if (cand.x + cand.w > LAYOUT_COLS ||
-      layoutAllRects(ref).some(o => rectsOverlap(cand, o.rect))) {
-    toast(t('layout_blocked'), 'err');
-    return;
-  }
-  item.size = size; item.w = size; item.h = size;
-  renderLayoutBoard(); renderLayoutTools(); saveLayout();
-}
-function deleteCluster() {
-  const ref = layoutEdit.selected;
-  if (!ref || ref.type !== 'cluster') return;
-  layoutEdit.clusters = layoutEdit.clusters.filter(c => c.id !== ref.id);
-  layoutEdit.selected = null;
-  renderLayoutBoard(); renderLayoutTools(); saveLayout();
-}
+
 function renderLayoutTools() {
   const box = document.getElementById('layout-tools');
   box.innerHTML = '';
-  if (!layoutEdit) return;
   const sel = layoutEdit.selected;
-  if (!sel) {
-    const d = document.createElement('div');
-    d.className = 'sub';
-    d.style.margin = '2px 0 10px';
-    d.textContent = t('layout_tools_hint');
-    box.appendChild(d);
+  const item = sel ? layoutItemRect(sel) : null;
+  if (!sel || !item) {
+    const hint = document.createElement('div');
+    hint.className = 'hint';
+    hint.textContent = t('layout_tools_hint');
+    box.appendChild(hint);
     return;
   }
-  const item = layoutItemRect(sel);
-  if (!item) { layoutEdit.selected = null; renderLayoutTools(); return; }
-  const wrap = document.createElement('div');
-  wrap.className = 'ltools';
-  const name = document.createElement('b');
-  name.textContent = sel.type === 'btn' ? sel.name : t('layout_cluster_name');
-  wrap.appendChild(name);
-  if (sel.type === 'btn') {
-    wrap.appendChild(mkStepper('W', item.w,
-      () => resizeSelected(-1, 0), () => resizeSelected(1, 0)));
-    wrap.appendChild(mkStepper('H', item.h,
-      () => resizeSelected(0, -1), () => resizeSelected(0, 1)));
-    const shapeBtn = document.createElement('button');
-    shapeBtn.textContent = t('layout_shape') + ': ' +
-      t('shape_' + (item.shape || 'rect'));
-    shapeBtn.addEventListener('click', cycleShape);
-    wrap.appendChild(shapeBtn);
-  } else {
-    wrap.appendChild(mkStepper(t('layout_size'), item.size,
-      () => resizeCluster(-1), () => resizeCluster(1)));
+  if (sel.type === 'slot') {
+    const rm = getRemote(current);
+    const frow = document.createElement('div');
+    frow.className = 'lbind';
+    const fl = document.createElement('label');
+    fl.textContent = t('slot_func');
+    const fs = document.createElement('select');
+    const o0 = document.createElement('option');
+    o0.value = ''; o0.textContent = '—';
+    fs.appendChild(o0);
+    (rm ? rm.buttons : []).forEach(b => {
+      const o = document.createElement('option');
+      o.value = b.name; o.textContent = b.name;
+      fs.appendChild(o);
+    });
+    fs.value = item.btn || '';
+    fs.addEventListener('change', () => {
+      item.btn = fs.value || null;
+      renderLayoutBoard();
+      renderLayoutTools();
+      saveLayout();
+    });
+    frow.appendChild(fl); frow.appendChild(fs);
+    box.appendChild(frow);
+    const wrap = document.createElement('div');
+    wrap.className = 'ltools';
+    wrap.appendChild(stepper('W', item.w, d => resizeSelected(d, 0)));
+    wrap.appendChild(stepper('H', item.h, d => resizeSelected(0, d)));
+    const shs = document.createElement('select');
+    SHAPES.forEach(v => {
+      const o = document.createElement('option');
+      o.value = v; o.textContent = t('shape_' + v);
+      shs.appendChild(o);
+    });
+    shs.value = item.shape || 'rect';
+    shs.addEventListener('change', () => {
+      item.shape = shs.value;
+      renderLayoutBoard();
+      saveLayout();
+    });
+    wrap.appendChild(shs);
     const del = document.createElement('button');
     del.className = 'danger';
     del.textContent = t('del');
-    del.addEventListener('click', deleteCluster);
-    wrap.appendChild(del);
-  }
-  box.appendChild(wrap);
-  if (sel.type === 'cluster') {
-    const rm = getRemote(current);
-    [['up', 'dir_up'], ['down', 'dir_down'], ['left', 'dir_left'],
-     ['right', 'dir_right'], ['center', 'dir_center']].forEach(([dir, key]) => {
-      const row = document.createElement('div');
-      row.className = 'lbind';
-      const lb = document.createElement('label');
-      lb.textContent = t(key);
-      const s = document.createElement('select');
-      const o0 = document.createElement('option');
-      o0.value = ''; o0.textContent = '—';
-      s.appendChild(o0);
-      rm.buttons.forEach(b => {
-        const o = document.createElement('option');
-        o.value = b.name; o.textContent = b.name;
-        s.appendChild(o);
-      });
-      s.value = item[dir] || '';
-      s.addEventListener('change', () => {
-        item[dir] = s.value || null;
-        renderLayoutBoard();
-        saveLayout();
-      });
-      row.appendChild(lb); row.appendChild(s);
-      box.appendChild(row);
+    del.addEventListener('click', () => {
+      layoutEdit.slots = layoutEdit.slots.filter(s => s.id !== item.id);
+      layoutEdit.selected = null;
+      renderLayoutBoard();
+      renderLayoutTools();
+      saveLayout();
     });
+    wrap.appendChild(del);
+    box.appendChild(wrap);
+    return;
   }
+  const wrap = document.createElement('div');
+  wrap.className = 'ltools';
+  const nm = document.createElement('b');
+  nm.textContent = t('layout_cluster_name');
+  wrap.appendChild(nm);
+  wrap.appendChild(stepper(t('layout_size'), item.size, d => {
+    const ns = Math.max(2, Math.min(3, item.size + d));
+    if (ns === item.size) return;
+    const cand = {x: item.x, y: item.y, w: ns, h: ns};
+    if (cand.x + cand.w > LAYOUT_COLS) { toast(t('layout_blocked'), 'err'); return; }
+    const others = layoutAllRects(sel).map(o => o.rect);
+    if (others.some(o => rectsOverlap(cand, o))) {
+      toast(t('layout_blocked'), 'err');
+      return;
+    }
+    item.size = ns; item.w = ns; item.h = ns;
+    renderLayoutBoard();
+    renderLayoutTools();
+    saveLayout();
+  }));
+  const del = document.createElement('button');
+  del.className = 'danger';
+  del.textContent = t('del');
+  del.addEventListener('click', () => {
+    layoutEdit.clusters = layoutEdit.clusters.filter(c => c.id !== item.id);
+    layoutEdit.selected = null;
+    renderLayoutBoard();
+    renderLayoutTools();
+    saveLayout();
+  });
+  wrap.appendChild(del);
+  box.appendChild(wrap);
+  const rm = getRemote(current);
+  ['up', 'down', 'left', 'right', 'center'].forEach(dir => {
+    const row = document.createElement('div');
+    row.className = 'lbind';
+    const lb = document.createElement('label');
+    lb.textContent = t('dir_' + dir);
+    const s = document.createElement('select');
+    const o0 = document.createElement('option');
+    o0.value = ''; o0.textContent = '—';
+    s.appendChild(o0);
+    (rm ? rm.buttons : []).forEach(b => {
+      const o = document.createElement('option');
+      o.value = b.name; o.textContent = b.name;
+      s.appendChild(o);
+    });
+    s.value = item[dir] || '';
+    s.addEventListener('change', () => {
+      item[dir] = s.value || null;
+      saveLayout();
+    });
+    row.appendChild(lb); row.appendChild(s);
+    box.appendChild(row);
+  });
 }
-document.getElementById('layout-open-btn')
-  .addEventListener('click', openLayoutEditor);
-document.getElementById('layout-done-btn')
-  .addEventListener('click', () => { closeLayoutEditor(); renderRemote(); });
-document.getElementById('layout-reset-btn')
-  .addEventListener('click', async () => {
-    if (!confirm(t('confirm_reset_layout'))) return;
-    const res = await api('/api/set_layout', {remote: current, clear: true});
-    toast(res.msg, res.ok ? 'ok' : 'err');
-    if (res.ok) {
-      await refresh();
-      closeLayoutEditor();
-      renderRemote();
+
+document.getElementById('layout-open-btn').addEventListener('click', openLayoutEditor);
+document.getElementById('layout-done-btn').addEventListener('click', async () => {
+  await saveLayout();
+  closeLayoutEditor();
+  await refresh();
+});
+document.getElementById('layout-reset-btn').addEventListener('click', async () => {
+  if (!confirm(t('confirm_reset_layout'))) return;
+  const res = await api('/api/set_layout', {remote: current, clear: true});
+  toast(res.msg, res.ok ? 'ok' : 'err');
+  closeLayoutEditor();
+  await refresh();
+});
+document.getElementById('layout-add-slot-btn').addEventListener('click', () => {
+  if (!layoutEdit) return;
+  const shape = document.getElementById('layout-new-shape').value || 'rect';
+  const all = layoutAllRects(null).map(o => o.rect);
+  let placed = null;
+  for (let y = 0; !placed; y++) {
+    for (let x = 0; x < LAYOUT_COLS; x++) {
+      const r = {x: x, y: y, w: 1, h: 1};
+      if (!all.some(o => rectsOverlap(r, o))) { placed = r; break; }
     }
-  });
-document.getElementById('layout-add-cluster-btn')
-  .addEventListener('click', () => {
-    if (!layoutEdit) return;
-    const all = layoutAllRects(null).map(o => o.rect);
-    for (const size of [3, 2]) {
-      let placed = null;
-      for (let y = 0; !placed; y++) {
-        for (let x = 0; x + size <= LAYOUT_COLS; x++) {
-          const r = {x, y, w: size, h: size};
-          if (!all.some(o => rectsOverlap(r, o))) { placed = r; break; }
-        }
-      }
-      if (placed) {
-        const c = {id: 'c' + Date.now().toString(36),
-                   x: placed.x, y: placed.y, size, w: size, h: size,
-                   up: null, down: null, left: null,
-                   right: null, center: null};
-        layoutEdit.clusters.push(c);
-        layoutEdit.selected = {type: 'cluster', id: c.id};
-        renderLayoutBoard();
-        renderLayoutTools();
-        saveLayout();
-        return;
+  }
+  const s = {id: 's' + Date.now().toString(36), btn: null,
+             x: placed.x, y: placed.y, w: 1, h: 1, shape: shape};
+  layoutEdit.slots.push(s);
+  layoutEdit.selected = {type: 'slot', id: s.id};
+  renderLayoutBoard();
+  renderLayoutTools();
+  saveLayout();
+});
+document.getElementById('layout-add-cluster-btn').addEventListener('click', () => {
+  if (!layoutEdit) return;
+  const all = layoutAllRects(null).map(o => o.rect);
+  let placed = null;
+  for (const size of [3, 2]) {
+    for (let y = 0; !placed && y < 60; y++) {
+      for (let x = 0; x + size <= LAYOUT_COLS; x++) {
+        const r = {x: x, y: y, w: size, h: size};
+        if (!all.some(o => rectsOverlap(r, o))) { placed = r; break; }
       }
     }
-    toast(t('layout_blocked'), 'err');
-  });
+    if (placed) break;
+  }
+  if (!placed) { toast(t('layout_blocked'), 'err'); return; }
+  const c = {id: 'c' + Date.now().toString(36), x: placed.x, y: placed.y,
+             size: placed.w, w: placed.w, h: placed.h,
+             up: null, down: null, left: null, right: null, center: null};
+  layoutEdit.clusters.push(c);
+  layoutEdit.selected = {type: 'cluster', id: c.id};
+  renderLayoutBoard();
+  renderLayoutTools();
+  saveLayout();
+});
 
 document.getElementById('learn-btn').addEventListener('click', async () => {
   const name = document.getElementById('btn-name').value.trim();

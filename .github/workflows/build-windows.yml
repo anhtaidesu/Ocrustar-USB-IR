@@ -29,6 +29,14 @@ jobs:
         run: pip install pyinstaller pyusb libusb-package pystray pillow six
       - name: Đóng gói EXE
         run: pyinstaller --onefile --windowed --name IRWebRemote --collect-all libusb_package --collect-all pystray --collect-all PIL --hidden-import pystray._win32 --hidden-import PIL.Image --hidden-import six --add-data "style.css;." --add-data "app.js;." --add-data "sakuga.js;." --add-data "nihilux.webp;." --add-data "mascot-idle.mp4;." --add-data "mascot-happy.mp4;." --add-data "mascot-sad.mp4;." --add-data "ocrustar.py;." --add-data "build_info.txt;." web_remote.py
+      - name: Smoke test bundled tray libraries
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem -Recurse -Filter IRWebRemote.exe | Select-Object -First 1
+          $p = Start-Process -FilePath $exe.FullName -ArgumentList "--selftest" -Wait -PassThru
+          $res = Get-Content (Join-Path $exe.DirectoryName "selftest_result.txt") -Raw
+          Write-Host "selftest: $res"
+          if ($res -match "FAIL") { Write-Error "Bundled library check failed"; exit 1 }
       - name: Đăng lên Releases
         uses: softprops/action-gh-release@v2
         with:
@@ -38,7 +46,10 @@ jobs:
             Bản phát hành chính thức của IR Web Remote cho Windows: 1 file EXE duy nhất có giao diện cửa sổ (GUI), driver ocrustar.py đã gói sẵn bên trong.
 
             **Có gì mới ở bản này**
-            - Bố cục nút tự chỉnh cho từng remote (mục Chỉnh bố cục trong chế độ Chỉnh sửa): kéo thả nút trên lưới ô kẻ, nút tự dính vào ô cho thẳng hàng, thả chồng lên nút khác thì hoán đổi; chỉnh được kích cỡ nút (giãn theo ô) và hình dạng (vuông / tròn / thuôn dài); thêm được cụm điều hướng vòng khuyết tâm kiểu remote thật — 4 hướng gắn 4 nút, giữa gắn 1 nút trung tâm.
+            - Đổi cách quản lý nút: nút mới học vào "kho nút" của remote, không tự hiện lên mặt remote nữa. Vào Chỉnh sửa → Chỉnh bố cục: chọn hình rồi bấm Thêm nút để đặt một ô lên lưới, chạm vào ô để chọn chức năng (nút trong kho) cho nó; kéo thả dính ô, đổi kích cỡ/hình dạng, cụm điều hướng như cũ. Bỏ nút sắp xếp lên/xuống cũ trong danh sách sửa. Bố cục cũ của bạn được tự chuyển sang dạng ô, không mất nút nào.
+            - Sửa lỗi bố cục trông như không lưu được: sau khi lưu, app đồng bộ ngay dữ liệu mới và nút Xong sẽ lưu + tải lại trước khi thoát editor.
+            - Khay hệ thống: quy trình build nay tự kiểm tra thư viện khay (pystray/Pillow/six) ngay trên máy build trước khi phát hành; log trong app cũng ghi rõ nguyên nhân lỗi import nếu còn thiếu.
+            - Bố cục nút tự chỉnh cho từng remote (từ v1.4.0): kéo thả nút trên lưới ô kẻ, nút tự dính vào ô cho thẳng hàng, thả chồng lên nút khác thì hoán đổi; chỉnh được kích cỡ nút (giãn theo ô) và hình dạng (vuông / tròn / thuôn dài); cụm điều hướng vòng khuyết tâm — 4 hướng gắn 4 nút, giữa gắn 1 nút trung tâm.
             - Mascot 3D phong cách VTuber: trang đăng nhập và góc app dùng clip 3D Nihilux (đứng yên / vui mừng / buồn) thay cho ảnh tĩnh và hình phẳng — phát lệnh thành công nàng vui, lỗi nàng buồn, bấm vào nàng cũng phản ứng.
             - Sửa lỗi mất mục trong Cài đặt sau khi đổi ngôn ngữ (Hướng dẫn, Nâng cao, Riêng tư, Thông báo, Mascot, Về ứng dụng từng biến mất) và nhãn Sáng/Tối không đổi theo ngôn ngữ.
             - Sửa badge USB báo "Không kiểm tra được" trên bản EXE dù dongle vẫn phát bình thường — nay kiểm tra qua Python hệ thống.

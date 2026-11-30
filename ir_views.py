@@ -94,6 +94,14 @@ PAGE = r"""<!DOCTYPE html>
         <div class="grid board" id="layout-board"></div>
         <div class="sub" style="margin:8px 0" data-i18n="layout_hint">Kéo nút thả vào ô — nút tự dính vào ô kẻ cho thẳng hàng. Thả lên ô đã có nút thì hai nút đổi chỗ cho nhau.</div>
         <div id="layout-tools"></div>
+        <div style="display:flex; gap:8px; margin:0 0 8px">
+          <select id="layout-new-shape" style="flex:1">
+            <option value="rect" data-i18n="shape_rect">Vuông</option>
+            <option value="circle" data-i18n="shape_circle">Tròn</option>
+            <option value="pill" data-i18n="shape_pill">Thuôn dài</option>
+          </select>
+          <button id="layout-add-slot-btn" style="flex:1" data-i18n="layout_add_slot">Thêm nút</button>
+        </div>
         <button id="layout-add-cluster-btn" style="width:100%; margin:0 0 10px" data-i18n="layout_add_cluster">Thêm cụm điều hướng</button>
         <div style="display:flex; gap:8px">
           <button class="primary" id="layout-done-btn" style="flex:1" data-i18n="layout_done">Xong</button>

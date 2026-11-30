@@ -17,7 +17,7 @@ from urllib.parse import parse_qs, urlparse
 
 import ir_model
 from ir_model import *  # noqa: F401,F403 — hằng & hàm của tầng Model
-from ir_model import _clean_cluster, _clean_step
+from ir_model import _clean_cluster, _clean_slot, _clean_step
 from ir_views import (LOGIN_PAGE, MANIFEST_JSON, PAGE, SW_JS, make_icon,
                       read_static)
 
@@ -497,7 +497,15 @@ class Handler(BaseHTTPRequestHandler):
             elif find_button(rm, new):
                 self._json({"ok": False, "msg": f"Remote này đã có nút tên '{new}'."})
             else:
+                old_name = b["name"]
                 b["name"] = new
+                for s in rm.get("slots") or []:
+                    if s.get("btn") == old_name:
+                        s["btn"] = new
+                for c in rm.get("clusters") or []:
+                    for d in ("up", "down", "left", "right", "center"):
+                        if c.get(d) == old_name:
+                            c[d] = new
                 save_data(data)
                 self._json({"ok": True, "msg": "Đã đổi tên nút."})
 
@@ -509,6 +517,13 @@ class Handler(BaseHTTPRequestHandler):
             before = len(rm["buttons"])
             rm["buttons"] = [b for b in rm["buttons"]
                              if b["name"] != p.get("name")]
+            for s in rm.get("slots") or []:
+                if s.get("btn") == p.get("name"):
+                    s["btn"] = None
+            for c in rm.get("clusters") or []:
+                for d in ("up", "down", "left", "right", "center"):
+                    if c.get(d) == p.get("name"):
+                        c[d] = None
             save_data(data)
             gone = len(rm["buttons"]) != before
             self._json({"ok": gone,
@@ -540,78 +555,37 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"ok": False, "msg": "Không tìm thấy remote."})
                 return
             if p.get("clear"):
+                rm["slots"] = []
+                rm["clusters"] = []
                 for b in rm["buttons"]:
                     b.pop("pos", None)
                     b.pop("w", None)
                     b.pop("h", None)
                     b.pop("shape", None)
-                rm["clusters"] = []
                 save_data(data)
                 self._json({"ok": True,
-                            "msg": "Đã xóa bố cục, nút trở về mặc định."})
+                            "msg": "Đã xóa bố cục, remote trống."})
                 return
-            positions = p.get("positions")
-            if not isinstance(positions, list):
-                self._json({"ok": False,
-                            "msg": "Dữ liệu bố cục không hợp lệ."})
-                return
-            by_name = {}
-            used = set()
-            for item in positions:
-                if not isinstance(item, dict):
-                    continue
-                nm = item.get("name")
-                x, y = item.get("x"), item.get("y")
-                if not isinstance(nm, str) or nm in by_name:
-                    continue
-                if not (isinstance(x, int) and not isinstance(x, bool)
-                        and 0 <= x <= 3):
-                    continue
-                if not (isinstance(y, int) and not isinstance(y, bool)
-                        and 0 <= y <= 99):
-                    continue
-                if (x, y) in used:
-                    continue
-                used.add((x, y))
-                by_name[nm] = {"x": x, "y": y}
-            extra = {}
-            for item in positions:
-                if not isinstance(item, dict):
-                    continue
-                nm = item.get("name")
-                if not isinstance(nm, str) or nm not in by_name:
-                    continue
-                e = {}
-                w, hh = item.get("w"), item.get("h")
-                if (isinstance(w, int) and not isinstance(w, bool)
-                        and 1 <= w <= 4 and isinstance(hh, int)
-                        and not isinstance(hh, bool) and 1 <= hh <= 4
-                        and (w, hh) != (1, 1)):
-                    e["w"], e["h"] = w, hh
-                if item.get("shape") in ("circle", "pill"):
-                    e["shape"] = item["shape"]
-                extra[nm] = e
-            for b in rm["buttons"]:
-                if b["name"] in by_name:
-                    b["pos"] = by_name[b["name"]]
-                    e = extra.get(b["name"], {})
-                    for k in ("w", "h", "shape"):
-                        if k in e:
-                            b[k] = e[k]
-                        else:
-                            b.pop(k, None)
-            if "clusters" in p:
-                btn_names = {b["name"] for b in rm["buttons"]}
+            btn_names = {b["name"] for b in rm["buttons"]}
+            if isinstance(p.get("slots"), list):
+                slots, seen_s = [], set()
+                for s in p["slots"]:
+                    cs = _clean_slot(s, btn_names)
+                    if cs and cs["id"] not in seen_s:
+                        seen_s.add(cs["id"])
+                        slots.append(cs)
+                rm["slots"] = slots
+            if isinstance(p.get("clusters"), list):
                 cleaned, seen_c = [], set()
-                if isinstance(p["clusters"], list):
-                    for c in p["clusters"]:
-                        cc = _clean_cluster(c, btn_names)
-                        if cc and cc["id"] not in seen_c:
-                            seen_c.add(cc["id"])
-                            cleaned.append(cc)
+                for c in p["clusters"]:
+                    cc = _clean_cluster(c, btn_names)
+                    if cc and cc["id"] not in seen_c:
+                        seen_c.add(cc["id"])
+                        cleaned.append(cc)
                 rm["clusters"] = cleaned
             save_data(data)
             self._json({"ok": True, "msg": "Đã lưu bố cục nút."})
+
 
         elif self.path == "/api/set_port":
             try:

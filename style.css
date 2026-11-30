@@ -344,3 +344,8 @@
   .lbind { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
   .lbind label { min-width: 58px; margin: 0; }
   .lbind select { flex: 1; }
+
+  /* Ô chưa gắn chức năng trong editor bố cục */
+  .btn.slot-empty { border-style: dashed; opacity: .85; }
+  .btn.slot-empty .plus { font-size: 26px; line-height: 1; color: var(--muted); }
+  .ltools select { padding: 6px 8px; }

@@ -16,3 +16,7 @@ remotes.json.bad
 # Python
 __pycache__/
 *.pyc
+.ir_driver/
+
+# Executables
+*.exe

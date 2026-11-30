@@ -451,7 +451,7 @@ LOGIN_PAGE = r"""<!DOCTYPE html>
   html[data-theme="light"] #theme-btn .ic-sun { display: none; }
   html[data-theme="light"] #theme-btn .ic-moon { display: block; }
   .art { position: relative; margin: 0 auto 4px; }
-  .art img { width: 100%; height: 235px; object-fit: cover; object-position: top;
+  .art img, .art video { width: 100%; height: 235px; object-fit: cover; object-position: top;
              border-radius: 14px; border: 1px solid var(--border); display: block; }
   #pw-bubble { position: absolute; top: 10px; right: 10px; max-width: 75%;
              background: rgba(18,20,40,.88); color: #fff; font-size: 13px;
@@ -465,7 +465,7 @@ LOGIN_PAGE = r"""<!DOCTYPE html>
 <body>
 <div class="box">
   <button id="theme-btn" type="button" aria-label="Sáng / tối"><svg class="ic-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M19.1 4.9l-1.8 1.8M6.7 17.3l-1.8 1.8"/></svg><svg class="ic-moon" viewBox="0 0 24 24" fill="currentColor"><path d="M20 13.5A8.5 8.5 0 1 1 10.5 4 6.8 6.8 0 0 0 20 13.5Z"/></svg></button>
-  <div class="art"><img src="/nihilux.webp" alt="Nihilux"><div id="pw-bubble" data-greet="Xin chào~ Mời bạn nhập mật khẩu." data-shy="Không nhìn đâu, hứa đó…">Xin chào~ Mời bạn nhập mật khẩu.</div></div>
+  <div class="art"><video autoplay muted loop playsinline poster="/nihilux.webp" src="/mascot-idle.mp4"></video><div id="pw-bubble" data-greet="Xin chào~ Mời bạn nhập mật khẩu." data-shy="Không nhìn đâu, hứa đó…">Xin chào~ Mời bạn nhập mật khẩu.</div></div>
   <h1 data-i18n="t">IR Remote — Đăng nhập</h1>
   <p data-i18n="p">Nhập mật khẩu để vào trang điều khiển.</p>
   <p class="err">__ERR__</p>

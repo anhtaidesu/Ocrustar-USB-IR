@@ -772,6 +772,8 @@ function applyLang() {
   document.querySelectorAll('[data-i18n-html]').forEach(el => {
     el.innerHTML = t(el.getAttribute('data-i18n-html'));
   });
+  const ts = document.getElementById('theme-state');
+  if (ts) ts.textContent = tt(localStorage.getItem('ir-theme') === 'light' ? 'theme_light' : 'theme_dark');
 }
 function _vis(id) {
   const el = document.getElementById(id);
@@ -1248,6 +1250,19 @@ function fillSettingsDynamic() {
     }
   }
 }
+function takeStaticPanel(id, key) {
+  // Panel tĩnh (Hướng dẫn / Về ứng dụng): nếu phần tử gốc đã bị lần
+  // render trước dọn mất thì tạo lại, và luôn nạp nội dung theo ngôn
+  // ngữ hiện tại.
+  let el = document.getElementById(id);
+  if (!el) {
+    el = document.createElement('div');
+    el.id = id;
+    el.setAttribute('data-i18n-html', key);
+  }
+  el.innerHTML = t(key);
+  return el;
+}
 function renderSettings() {
   const box = document.getElementById('settings-rows');
   box.innerHTML = '';
@@ -1261,12 +1276,13 @@ function renderSettings() {
     row.appendChild(g); row.appendChild(ch);
     let panel;
     if (r.act === 'lang') panel = buildLangPanel();
-    else if (r.act === 'guide') panel = document.getElementById('guide-box');
-    else if (r.act === 'about') panel = document.getElementById('about-box');
+    else if (r.act === 'guide') panel = takeStaticPanel('guide-box', 'guide_html');
+    else if (r.act === 'about') panel = takeStaticPanel('about-box', 'about_html');
     else {
       panel = document.createElement('div');
       panel.innerHTML = t('panel_' + r.act);
     }
+    if (!panel) panel = document.createElement('div');
     panel.classList.add('card', 'guide', 'spanel', 'hidden');
     settingPanels[r.act] = {row, panel};
     row.addEventListener('click', () => openPanel(r.act));
@@ -1921,83 +1937,17 @@ function updateNotifyStatus() {
 }
 
 // ---------- Mascot Waifu ----------
-const WAIFU_SVG = `<svg class="waifu-svg" viewBox="0 0 200 212" aria-hidden="true">
-  <defs>
-    <linearGradient id="wHair" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#e6e3f2"/><stop offset="1" stop-color="#c9c2e0"/>
-    </linearGradient>
-    <linearGradient id="wDress" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#f7f7fa"/><stop offset="1" stop-color="#ddd9ea"/>
-    </linearGradient>
-  </defs>
-  <path fill="url(#wHair)" d="M100 20c-34 0-50 24-50 56 0 22 3 40 1 62l14 0c-1-18-1-34 1-48l68 0c2 14 2 30 1 48l14 0c-2-22 1-40 1-62 0-32-16-56-50-56z"/>
-  <rect x="45" y="102" width="13" height="58" rx="6.5" fill="url(#wHair)"/>
-  <rect x="142" y="102" width="13" height="58" rx="6.5" fill="url(#wHair)"/>
-  <rect x="93" y="108" width="14" height="13" rx="4" fill="#ffd9c2"/>
-  <path fill="url(#wDress)" d="M100 120c-20 0-30 10-34 30l-4 34 76 0-4-34c-4-20-14-30-34-30z"/>
-  <path d="M88 122l12 28 12-28-2 12-10 28-10-28z" fill="#8b7bb8"/>
-  <path d="M93 124l7 14 7-14 0 8-7 14-7-14z" fill="#26232e"/>
-  <path fill="#eafcff" d="M86 122l14 12 14-12-5-6-9 7-9-7z"/>
-  <g><path d="M79 113q21 10 42 0l-2 12q-19 8-38 0z" fill="#8b5cf6"/><path d="M91 118l10 3-1 9-10-3z" fill="#ec4899"/><path d="M103 121l10-3 1 9-10 3z" fill="#22d3ee"/></g>
-  <g><path d="M84 118q16 13 32 0" stroke="#c0c0cc" stroke-width="1.8" fill="none"/>
-  <path d="M100 140l5.5 8-5.5 11-5.5-11z" fill="#fbbf24" stroke="#b45309"/>
-  <circle cx="100" cy="146" r="1.5" fill="#b45309"/></g>
-  <g class="w-arm"><path fill="url(#wDress)" d="M66 128c-8 2-13 10-14 22l-1 14 12 2 3-14c1-8 3-14 6-18z"/><circle cx="57" cy="168" r="7.5" fill="#ffe9db"/></g>
-  <g class="w-arm"><path fill="url(#wDress)" d="M134 128c8 2 13 10 14 22l1 14-12 2-3-14c-1-8-3-14-6-18z"/><circle cx="143" cy="168" r="7.5" fill="#ffe9db"/></g>
-  <circle cx="66" cy="90" r="6" fill="#ffe9db"/><circle cx="134" cy="90" r="6" fill="#ffe9db"/>
-  <ellipse cx="100" cy="88" rx="34" ry="30" fill="#ffe9db"/>
-  <g><path d="M64 99l5 7-5 7-5-7z" fill="#ffffff" stroke="#c9c9d4"/><circle cx="64" cy="117" r="1.7" fill="#7c3aed"/></g>
-  <g class="w-eye"><ellipse cx="85" cy="92" rx="8" ry="10" fill="#ffffff"/><g class="w-pupil"><circle cx="85" cy="92" r="5.6" fill="#6d28d9"/><path d="M85 87.5l3.4 4.7-3.4 4.7-3.4-4.7z" fill="#2e1065"/><circle cx="83.2" cy="89.8" r="1.7" fill="#ffffff"/><circle cx="87" cy="95" r="1" fill="#a5f3fc"/></g></g>
-  <g class="w-eye"><ellipse cx="115" cy="92" rx="8" ry="10" fill="#ffffff"/><g class="w-pupil"><circle cx="115" cy="92" r="5.6" fill="#6d28d9"/><path d="M115 87.5l3.4 4.7-3.4 4.7-3.4-4.7z" fill="#2e1065"/><circle cx="113.2" cy="89.8" r="1.7" fill="#ffffff"/><circle cx="117" cy="95" r="1" fill="#a5f3fc"/></g></g>
-  <g stroke="#26262e" stroke-width="2" fill="rgba(255,255,255,.05)"><rect x="74" y="82" width="22" height="20" rx="6"/><rect x="104" y="82" width="22" height="20" rx="6"/><path d="M96 90q4-3 8 0" fill="none"/><path d="M74 88l-9-2M126 88l9-2" fill="none"/></g>
-  
-  <path d="M63 78c-3 32-1 62-3 90l14 0c-2-30-2-56 0-86z" fill="#f2f0fa"/>
-  <path d="M64 118c-1 18-1 34-2 48l8 0c-1-16-1-30 0-44z" fill="#7c3aed" opacity=".85"/>
-  <path d="M126 82c2 20 2 34 1 50l12 0c-2-18-2-34 0-54z" fill="#f2f0fa"/>
-  <path d="M76 76q9-5 18 0 M106 76q9-5 18 0" stroke="#9a5b43" stroke-width="2.4" fill="none" stroke-linecap="round"/>
-  <ellipse cx="76" cy="105" rx="6" ry="3.4" fill="#fda4af" opacity=".5"/>
-  <ellipse cx="124" cy="105" rx="6" ry="3.4" fill="#fda4af" opacity=".5"/>
-  <path class="w-mouth-norm" d="M94 106q6 5 12 0" stroke="#c2607a" stroke-width="2.4" fill="none" stroke-linecap="round"/>
-  <path class="w-mouth-happy" d="M92 104q8 10 16 0q-8 3-16 0z" fill="#c2607a"/>
-  <path class="w-mouth-flat" d="M94 108h12" stroke="#c2607a" stroke-width="2.4" stroke-linecap="round"/>
-  <circle class="w-mouth-o" cx="100" cy="108" r="3" fill="#c2607a"/>
-  <path fill="url(#wHair)" d="M64 86C62 56 82 42 101 44 92 52 84 66 80 84 74 76 68 78 64 86Z"/>
-  <path fill="url(#wHair)" d="M136 86C138 56 118 42 99 44c9 8 17 22 21 40 6-8 12-6 16 2Z"/>
-  <path d="M78 50c-4 8-6 16-5 26l6-2c-1-8 0-16 3-22z" fill="#26232e" opacity=".9"/>
-  
-  
-  <g><path d="M54 42c2-24 22-34 46-34s44 10 46 34l0 4-92 0z" fill="#23232e"/>
-  <path d="M54 39l92 0 0 5-92 0z" fill="#f5f5f5"/>
-  <circle cx="78" cy="41.5" r="1.3" fill="#23232e"/><circle cx="100" cy="41.5" r="1.3" fill="#23232e"/><circle cx="122" cy="41.5" r="1.3" fill="#23232e"/>
-  <path d="M64 46l72 0c0 8-12 12-36 12s-36-4-36-12z" fill="#1b1b24"/>
-  <g transform="translate(138 24) rotate(14)"><path d="M0 0 L-9-5 L-9 5 Z M0 0 L9-5 L9 5 Z" fill="#23232e"/><circle r="2.6" fill="#7c3aed"/></g></g>
-  <g class="w-spark"><path d="M40 52l2.2 5.8 5.8 2.2-5.8 2.2L40 68l-2.2-5.8L32 60l5.8-2.2z" fill="#fde68a"/><path d="M162 74l1.8 4.6 4.6 1.8-4.6 1.8L162 87l-1.8-4.8L155.6 80.4l4.6-1.8z" fill="#fde68a"/></g>
-  <g class="w-hands">
-    <g><ellipse cx="85" cy="92" rx="13" ry="11" fill="#ffe9db" stroke="#f3c6ab"/><path d="M76 86q9-4 18 0 M75 93q10-4 20 0" stroke="#f3c6ab" stroke-width="1.6" fill="none"/></g>
-    <g><ellipse cx="115" cy="92" rx="13" ry="11" fill="#ffe9db" stroke="#f3c6ab"/><path d="M106 86q9-4 18 0 M105 93q10-4 20 0" stroke="#f3c6ab" stroke-width="1.6" fill="none"/></g>
-  </g>
-</svg>`;
 let mascotEl = null, mascotBubbleTimer = null, mascotClassTimer = null;
 function initMascot() {
   if (mascotEl) return;
   const d = document.createElement('div');
   d.id = 'mascot';
   d.className = 'waifu';
-  d.innerHTML = '<div class="bubble"></div>' + WAIFU_SVG;
+  d.innerHTML = '<div class="bubble"></div><video id="mascot-vid" autoplay muted loop playsinline preload="auto" poster="/nihilux.webp" src="/mascot-idle.mp4"></video>';
   d.addEventListener('click', () => mascotReact('happy'));
   document.body.appendChild(d);
   mascotEl = d;
   applyMascotVisibility();
-  document.addEventListener('pointermove', (e) => {
-    if (!mascotEl || mascotEl.classList.contains('hidden-mascot')) return;
-    mascotEl.querySelectorAll('.w-pupil').forEach(p => {
-      const r = p.parentNode.getBoundingClientRect();
-      const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-      const dx = Math.max(-2.6, Math.min(2.6, (e.clientX - cx) / 24));
-      const dy = Math.max(-2.0, Math.min(2.6, (e.clientY - cy) / 24));
-      p.setAttribute('transform', 'translate(' + dx.toFixed(1) + ' ' + dy.toFixed(1) + ')');
-    });
-  });
 }
 function applyMascotVisibility() {
   if (!mascotEl) return;
@@ -2012,13 +1962,22 @@ function showMascotBubble(text, ms) {
   clearTimeout(mascotBubbleTimer);
   mascotBubbleTimer = setTimeout(() => b.classList.remove('show'), ms || 2200);
 }
+let mascotRevertTimer = null;
+function mascotClip(name) {
+  const v = document.getElementById('mascot-vid');
+  if (!v) return;
+  const src = '/mascot-' + name + '.mp4';
+  if (!v.src.endsWith(src)) {
+    v.src = src;
+    const p = v.play();
+    if (p) p.catch(() => {});
+  }
+}
 function mascotReact(kind, text) {
   if (!mascotEl || mascotEl.classList.contains('hidden-mascot')) return;
-  mascotEl.classList.remove('happy', 'sad');
-  void mascotEl.offsetWidth;
-  mascotEl.classList.add(kind);
-  clearTimeout(mascotClassTimer);
-  mascotClassTimer = setTimeout(() => mascotEl.classList.remove('happy', 'sad'), 1000);
+  mascotClip(kind === 'happy' ? 'happy' : 'sad');
+  clearTimeout(mascotRevertTimer);
+  mascotRevertTimer = setTimeout(() => mascotClip('idle'), 3800);
   const pool = t(kind === 'happy' ? 'bubble_sent' : 'bubble_fail');
   const line = text || (Array.isArray(pool) ? pool[Math.floor(Math.random() * pool.length)] : '');
   if (line) showMascotBubble(line);

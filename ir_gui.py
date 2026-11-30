@@ -12,6 +12,7 @@ trong luồng riêng khi bấm Bật server.
 
 import io
 import os
+import sys
 import queue
 import threading
 import time
@@ -43,6 +44,30 @@ RED = "#ff5d73"
 LOG_BG = "#0a0c1a"
 BAR_BG = "#080a16"
 
+def _set_win_startup(enabled):
+    """Đăng ký / hủy IRWebRemote ở khóa Run (HKCU) của Windows."""
+    try:
+        import winreg
+        key = winreg.OpenKey(
+            winreg.HKEY_CURRENT_USER,
+            r"Software\Microsoft\Windows\CurrentVersion\Run",
+            0, winreg.KEY_SET_VALUE)
+        try:
+            if enabled:
+                winreg.SetValueEx(key, "IRWebRemote", 0, winreg.REG_SZ,
+                                  '"' + sys.executable + '"')
+            else:
+                try:
+                    winreg.DeleteValue(key, "IRWebRemote")
+                except FileNotFoundError:
+                    pass
+        finally:
+            winreg.CloseKey(key)
+        return True
+    except Exception:
+        return False
+
+
 STRINGS = {
     "vi": {
         "win_title": "IR Web Remote — Điều khiển hồng ngoại",
@@ -63,6 +88,9 @@ STRINGS = {
         "btn_pw": "Đặt / đổi mật khẩu",
         "btn_dir": "Mở thư mục dữ liệu",
         "autostart": "Tự bật server khi mở app",
+        "winstart": "Khởi động cùng Windows (bản EXE)",
+        "log_winstart": "Khởi động cùng Windows: {state}",
+        "winstart_exe_only": "Khởi động cùng Windows chỉ áp dụng cho bản EXE.",
         "log_label": "Nhật ký",
         "ready": "Sẵn sàng",
         "log_open": "App đã mở. Bấm 'Bật server' để bắt đầu (hoặc tick "
@@ -109,7 +137,7 @@ STRINGS = {
         "log_tray_on": "Chạy nền (khay hệ thống): {state}",
         "log_tray_hide": "Đã thu app xuống khay hệ thống — app vẫn chạy "
                          "nền, bấm icon ở khay để mở lại.",
-        "log_tray_missing": "Bản này chưa dùng được khay hệ thống "
+        "log_tray_missing": "Bản này chưa dùng được khay hệ thống (thiếu thư viện {lib})."
                             "(thiếu thư viện pystray / Pillow).",
         "exit_title": "Server vẫn đang chạy",
         "exit_warn": "Server web vẫn đang chạy. Nếu thoát hẳn, điện "
@@ -148,6 +176,9 @@ STRINGS = {
         "btn_pw": "Set / change password",
         "btn_dir": "Open data folder",
         "autostart": "Start server automatically when the app opens",
+        "winstart": "Start with Windows (EXE build)",
+        "log_winstart": "Start with Windows: {state}",
+        "winstart_exe_only": "Start with Windows only applies to the EXE build.",
         "log_label": "Activity log",
         "ready": "Ready",
         "log_open": "App opened. Press 'Start server' to begin (or tick "
@@ -196,7 +227,7 @@ STRINGS = {
         "log_tray_hide": "Minimized to the system tray — the app keeps "
                          "running in the background; click the tray "
                          "icon to reopen.",
-        "log_tray_missing": "The system tray is unavailable in this "
+        "log_tray_missing": "The system tray is unavailable in this build (missing library: {lib})."
                             "build (missing pystray / Pillow).",
         "exit_title": "The server is still running",
         "exit_warn": "The web server is still running. If you quit, "
@@ -345,6 +376,14 @@ class App:
             activebackground=CARD, activeforeground=TEXT,
             selectcolor=BTN_BG, font=("Segoe UI", 10))
         self.chk_tray.pack(anchor="w", pady=(4, 0))
+        self.winstart_var = tk.BooleanVar(
+            value=bool(settings.get("gui_winstart")))
+        self.chk_winstart = tk.Checkbutton(
+            self.tool_card, text="", variable=self.winstart_var,
+            command=self.save_winstart, bg=CARD, fg=TEXT,
+            activebackground=CARD, activeforeground=TEXT,
+            selectcolor=BTN_BG, font=("Segoe UI", 10))
+        self.chk_winstart.pack(anchor="w", pady=(4, 0))
         self.tray_icon = None
         self._tray_ok = None
         self._tray_tip_shown = False
@@ -405,6 +444,7 @@ class App:
         self.btn_dir.config(text=self.t("btn_dir"))
         self.chk_auto.config(text=self.t("autostart"))
         self.chk_tray.config(text=self.t("tray_chk"))
+        self.chk_winstart.config(text=self.t("winstart"))
         self.ver_lbl.config(text=self.t("version_line").format(
             ver="v" + APP_VERSION, build=APP_BUILD))
         self.status.config(text=self.t("ready"))
@@ -632,6 +672,19 @@ class App:
             state=self.t("on" if self.autostart_var.get() else "off")))
 
     # ---------- Chạy nền / khay hệ thống ----------
+    def save_winstart(self):
+        on = bool(self.winstart_var.get())
+        data = load_data()
+        data.setdefault("settings", {})["gui_winstart"] = on
+        save_data(data)
+        if getattr(sys, "frozen", False):
+            if not _set_win_startup(on):
+                self.log(self.t("winstart_exe_only"))
+        else:
+            self.log(self.t("winstart_exe_only"))
+        self.log(self.t("log_winstart").format(
+            state=self.t("on" if on else "off")))
+
     def save_tray(self):
         data = load_data()
         data.setdefault("settings", {})["gui_tray"] = bool(
@@ -644,12 +697,17 @@ class App:
 
     def _tray_available(self):
         if self._tray_ok is None:
+            self._tray_missing = None
             try:
                 import pystray  # noqa: F401
-                from PIL import Image  # noqa: F401
-                self._tray_ok = True
             except Exception:
-                self._tray_ok = False
+                self._tray_missing = "pystray"
+            if self._tray_missing is None:
+                try:
+                    from PIL import Image  # noqa: F401
+                except Exception:
+                    self._tray_missing = "Pillow"
+            self._tray_ok = self._tray_missing is None
         return self._tray_ok
 
     def _tray_menu(self):
@@ -671,7 +729,7 @@ class App:
         if self.tray_icon is not None:
             return True
         if not self._tray_available():
-            self.log(self.t("log_tray_missing"))
+            self.log(self.t("log_tray_missing").format(lib=getattr(self, "_tray_missing", None) or "pystray/Pillow"))
             return False
         try:
             import pystray
@@ -685,7 +743,7 @@ class App:
             return True
         except Exception:
             self.tray_icon = None
-            self.log(self.t("log_tray_missing"))
+            self.log(self.t("log_tray_missing").format(lib=getattr(self, "_tray_missing", None) or "pystray/Pillow"))
             return False
 
     def hide_to_tray(self):

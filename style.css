@@ -315,3 +315,6 @@
             pointer-events: none; transition: opacity .2s ease, transform .2s ease;
             backdrop-filter: blur(6px); }
   #mascot .bubble.show { opacity: 1; transform: translateX(-58%) translateY(0); }
+
+  #mascot { width: 104px; }
+  #mascot video { width: 100%; display: block; border-radius: 16px; background: #171b36; }

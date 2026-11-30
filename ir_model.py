@@ -68,7 +68,7 @@ DATA_FILE = os.path.join(SCRIPT_DIR, "remotes.json")
 # --- Phiên bản phát hành ---
 # Bản phát hành chính thức đầu tiên: v1.0.0 (trước đó là các bản thử
 # nghiệm exe-thu-nghiem). Tăng số này mỗi khi xuất bản release mới.
-APP_VERSION = "1.2.0"
+APP_VERSION = "1.3.0"
 APP_AUTHOR = "Anh Tài (anhtaidesu)"
 
 
@@ -602,6 +602,51 @@ USB_VID = 0x045C  # ELKSMART
 USB_PIDS = [0x02AA, 0x0132, 0x014A, 0x0134, 0x0195,
             0x0184, 0x0130, 0x0189, 0x018F, 0x0131, 0x0133]
 
+_usb_fb_cache = {"t": 0.0, "res": None}
+
+
+def _check_usb_via_system_python():
+    """
+    Dự phòng cho check_usb khi Python hiện tại không có pyusb (điển
+    hình là bản EXE đóng gói): hỏi chính Python hệ thống — Python sẽ
+    chạy driver — qua _DIAG_SCRIPT. Lưu đệm 8 giây để nhịp poll 3-5
+    giây không spawn tiến trình liên tục.
+    """
+    now = time.time()
+    if _usb_fb_cache["res"] is not None and now - _usb_fb_cache["t"] < 8:
+        return _usb_fb_cache["res"]
+    res = {"state": "error", "msg": "Không kiểm tra được USB"}
+    try:
+        exe = _python_exe()
+        proc = subprocess.run([exe, "-c", _DIAG_SCRIPT],
+                              capture_output=True, text=True,
+                              errors="replace", timeout=15, cwd=SCRIPT_DIR,
+                              env=_clean_env(), **_NO_WINDOW)
+        info = None
+        for line in (proc.stdout or "").splitlines():
+            if line.startswith("DIAG:"):
+                try:
+                    info = json.loads(line[5:])
+                except Exception:
+                    info = None
+        if info and info.get("pyusb") and info.get("backend"):
+            pids = info.get("pids") or []
+            known = [p for p in pids if p in USB_PIDS]
+            if known:
+                res = {"state": "connected",
+                       "msg": f"Đã kết nối dongle (PID {known[0]:04X})"}
+            elif pids:
+                res = {"state": "connected",
+                       "msg": "Đã kết nối thiết bị ELKSMART",
+                       "pid": f"{pids[0]:04X}"}
+            else:
+                res = {"state": "disconnected", "msg": "Chưa cắm dongle"}
+    except Exception:
+        pass
+    _usb_fb_cache.update(t=now, res=res)
+    return res
+
+
 def check_usb():
     """
     Kiểm tra dongle có đang cắm vào PC không. Chỉ liệt kê thiết bị USB,
@@ -611,7 +656,7 @@ def check_usb():
     try:
         import usb.core
     except ImportError:
-        return {"state": "error", "msg": "PC chưa cài pyusb"}
+        return _check_usb_via_system_python()
     backend = None
     try:
         import libusb_package
@@ -622,7 +667,7 @@ def check_usb():
         devs = list(usb.core.find(find_all=True, idVendor=USB_VID,
                                   backend=backend))
     except Exception:
-        return {"state": "error", "msg": "Không kiểm tra được USB"}
+        return _check_usb_via_system_python()
     for d in devs:
         if d.idProduct in USB_PIDS:
             return {"state": "connected",

@@ -29,8 +29,6 @@ jobs:
         run: pip install pyinstaller pyusb libusb-package pystray pillow six
       - name: Đóng gói EXE
         run: pyinstaller --onefile --windowed --name IRWebRemote --collect-all libusb_package --collect-all pystray --collect-all PIL --hidden-import pystray._win32 --hidden-import PIL.Image --hidden-import six --add-data "style.css;." --add-data "app.js;." --add-data "sakuga.js;." --add-data "nihilux.webp;." --add-data "mascot-idle.mp4;." --add-data "mascot-happy.mp4;." --add-data "mascot-sad.mp4;." --add-data "ocrustar.py;." --add-data "build_info.txt;." web_remote.py
-
-        run: pyinstaller --onefile --windowed --name IRWebRemote --collect-all libusb_package --collect-all pystray --collect-all PIL --hidden-import pystray._win32 --hidden-import PIL.Image --hidden-import six --add-data "style.css;." --add-data "app.js;." --add-data "sakuga.js;." --add-data "nihilux.webp;." --add-data "mascot-idle.mp4;." --add-data "mascot-happy.mp4;." --add-data "mascot-sad.mp4;." --add-data "ocrustar.py;." --add-data "build_info.txt;." web_remote.py
       - name: Smoke test bundled tray libraries
         shell: pwsh
         run: |

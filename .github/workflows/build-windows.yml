@@ -46,6 +46,7 @@ jobs:
             Bản phát hành chính thức của IR Web Remote cho Windows: 1 file EXE duy nhất có giao diện cửa sổ (GUI), driver ocrustar.py đã gói sẵn bên trong.
 
             **Có gì mới ở bản này**
+            - Phát lệnh nhanh và chắc hơn hẳn: app nay giữ một tiến trình driver chạy thường trực, dongle mở sẵn và đã bắt tay, nên bấm nút là phát gần như ngay thay vì chờ khoảng 1 giây khởi động lại driver mỗi lần. Đồng thời app chờ mã xác nhận của dongle kỹ hơn (tối đa 2 giây) — hết cảnh thiết bị đã hưởng ứng mà app vẫn báo "dongle không xác nhận" lúc được lúc không. Nếu tiến trình thường trực gặp sự cố, app tự quay về cách phát cũ cho lệnh đó.
             - Đổi cách quản lý nút: nút mới học vào "kho nút" của remote, không tự hiện lên mặt remote nữa. Vào Chỉnh sửa → Chỉnh bố cục: chọn hình rồi bấm Thêm nút để đặt một ô lên lưới, chạm vào ô để chọn chức năng (nút trong kho) cho nó; kéo thả dính ô, đổi kích cỡ/hình dạng, cụm điều hướng như cũ. Bỏ nút sắp xếp lên/xuống cũ trong danh sách sửa. Bố cục cũ của bạn được tự chuyển sang dạng ô, không mất nút nào.
             - Sửa lỗi bố cục trông như không lưu được: sau khi lưu, app đồng bộ ngay dữ liệu mới và nút Xong sẽ lưu + tải lại trước khi thoát editor.
             - Khay hệ thống: quy trình build nay tự kiểm tra thư viện khay (pystray/Pillow/six) ngay trên máy build trước khi phát hành; log trong app cũng ghi rõ nguyên nhân lỗi import nếu còn thiếu.

@@ -68,7 +68,7 @@ DATA_FILE = os.path.join(SCRIPT_DIR, "remotes.json")
 # --- Phiên bản phát hành ---
 # Bản phát hành chính thức đầu tiên: v1.0.0 (trước đó là các bản thử
 # nghiệm exe-thu-nghiem). Tăng số này mỗi khi xuất bản release mới.
-APP_VERSION = "1.5.0"
+APP_VERSION = "1.6.0"
 APP_AUTHOR = "Anh Tài (anhtaidesu)"
 
 
@@ -550,9 +550,260 @@ def run_driver(args, timeout):
         return False, "Driver báo lỗi: " + tail
     return True, out
 
+
+# ---------------------------------------------------------------------------
+# Tiến trình driver thường trực (worker)
+#
+# Trước đây mỗi lần bấm nút là một lần khởi động Python + driver mới:
+# nạp pyusb/libusb, quét PID, mở dongle, bắt tay lại từ đầu — chậm
+# khoảng 1 giây và thỉnh thoảng hụt mã xác nhận (ACK) vì driver cũ chỉ
+# đọc phản hồi đúng 1 lần trong 200ms, trong khi dongle có thể trả lời
+# muộn hơn (phát xong tín hiệu dài mới đáp) → thiết bị vẫn hưởng ứng
+# nhưng app báo "dongle không xác nhận".
+#
+# Worker giữ một tiến trình Python hệ thống sống lâu, dongle mở sẵn và
+# đã bắt tay; mỗi lệnh chỉ ghi frame rồi chờ ACK tối đa 2 giây (đọc lặp
+# tới khi thấy mã FA/FF). Worker chết/treo/không kết nối được thì tự
+# quay về cách cũ (chạy ocrustar.py một lần) cho lệnh đó.
+# ---------------------------------------------------------------------------
+
+_WORKER_SCRIPT = r"""
+import json
+import os
+import sys
+import time
+
+# Kênh giao thức là stdout gốc; mọi print của driver chuyển sang stderr
+# để không làm hỏng giao thức JSON từng dòng.
+_proto = os.fdopen(os.dup(1), "w", encoding="utf-8", buffering=1)
+sys.stdout = sys.stderr
+
+_driver_path = sys.argv[1]
+sys.path.insert(0, os.path.dirname(os.path.abspath(_driver_path)))
+
+
+def reply(obj):
+    _proto.write(json.dumps(obj) + "\n")
+    _proto.flush()
+
+
+try:
+    import ocrustar
+except SystemExit:
+    reply({"ok": False, "err": "driver thiếu thư viện pyusb/libusb-package"})
+    sys.exit(1)
+except Exception as e:
+    reply({"ok": False, "err": "không nạp được driver: %s" % e})
+    sys.exit(1)
+
+_dev = ocrustar.OcrustarDevice()
+_ready = False
+
+
+def ensure():
+    global _ready
+    if _ready:
+        return True
+    try:
+        if _dev.connect() and _dev.handshake():
+            _ready = True
+            return True
+    except Exception:
+        pass
+    _ready = False
+    return False
+
+
+def drop():
+    global _ready
+    _ready = False
+    try:
+        _dev.close()
+    except Exception:
+        pass
+
+
+def do_send(timings_str, freq):
+    # Trả về: chuỗi ACK / False (đã ghi frame, không thấy ACK) /
+    # None (ghi USB thất bại, frame chưa tới dongle)
+    timings = [int(x) for x in timings_str.split(",") if x.strip()]
+    frames = ocrustar.encode_ir(freq, timings, _dev.device_type)
+    try:
+        _dev._flush()
+    except Exception:
+        pass
+    for frame in frames:
+        if not _dev._write(frame):
+            return None
+        time.sleep(0.002)
+    deadline = time.time() + 2.0
+    while time.time() < deadline:
+        resp = _dev._read(200)
+        if resp and resp[:4] in (b"\xff\xff\xff\xff", b"\xfa\xfa\xfa\xfa"):
+            return " ".join("%02X" % b for b in resp)
+    return False
+
+
+while True:
+    line = sys.stdin.readline()
+    if not line:
+        break
+    line = line.strip()
+    if not line:
+        continue
+    try:
+        req = json.loads(line)
+    except Exception:
+        continue
+    cmd = req.get("cmd")
+    try:
+        if cmd == "quit":
+            break
+        elif cmd == "ping":
+            reply({"ok": True, "ready": ensure()})
+        elif cmd == "send":
+            if not ensure():
+                reply({"ok": False, "err": "không kết nối được dongle"})
+                continue
+            freq = int(req.get("freq") or 38000)
+            r = do_send(req["timings"], freq)
+            if r is None:
+                # Frame chưa tới dongle: kết nối lại, phát lại 1 lần
+                drop()
+                if ensure():
+                    r = do_send(req["timings"], freq)
+            if r is None:
+                drop()
+                reply({"ok": False, "err": "ghi USB thất bại"})
+            elif r is False:
+                reply({"ok": False, "err": "noack"})
+            else:
+                reply({"ok": True, "ack": r})
+        elif cmd == "learn":
+            if not ensure():
+                reply({"ok": False, "err": "không kết nối được dongle"})
+                continue
+            timings = _dev.learn(timeout=20)
+            if timings:
+                reply({"ok": True,
+                       "timings": ",".join(str(v) for v in timings)})
+            else:
+                reply({"ok": False, "err": "nosignal"})
+        else:
+            reply({"ok": False, "err": "lệnh lạ"})
+    except Exception as e:
+        drop()
+        reply({"ok": False, "err": str(e)})
+"""
+
+_worker = {"proc": None, "queue": None, "err": []}
+
+
+def _worker_start():
+    proc = subprocess.Popen(
+        [_python_exe(), "-u", "-c", _WORKER_SCRIPT, DRIVER],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE, text=True, errors="replace", bufsize=1,
+        cwd=SCRIPT_DIR, env=_clean_env(), **_NO_WINDOW)
+    q = queue.Queue()
+
+    def _reader():
+        try:
+            for line in proc.stdout:
+                q.put(line)
+        except Exception:
+            pass
+        q.put(None)
+
+    err_lines = []
+
+    def _drain_err():
+        try:
+            for line in proc.stderr:
+                err_lines.append(line.rstrip())
+                del err_lines[:-20]
+        except Exception:
+            pass
+
+    threading.Thread(target=_reader, daemon=True).start()
+    threading.Thread(target=_drain_err, daemon=True).start()
+    _worker.update(proc=proc, queue=q, err=err_lines)
+    return proc
+
+
+def _worker_stop():
+    proc = _worker.get("proc")
+    _worker.update(proc=None, queue=None, err=[])
+    if proc is not None:
+        try:
+            proc.stdin.write('{"cmd": "quit"}\n')
+            proc.stdin.flush()
+        except Exception:
+            pass
+        try:
+            proc.terminate()
+        except Exception:
+            pass
+
+
+def _worker_cmd(req, timeout):
+    """
+    Gửi một lệnh cho worker thường trực, trả về dict phản hồi, hoặc
+    None nếu worker không dùng được (caller tự fallback cách cũ).
+    Phải gọi trong USB_LOCK để các lệnh không chồng nhau.
+    """
+    if not os.path.exists(DRIVER):
+        return None
+    proc = _worker.get("proc")
+    if proc is None or proc.poll() is not None:
+        try:
+            proc = _worker_start()
+        except Exception:
+            return None
+    try:
+        proc.stdin.write(json.dumps(req) + "\n")
+        proc.stdin.flush()
+    except Exception:
+        _worker_stop()
+        return None
+    try:
+        line = _worker["queue"].get(timeout=timeout)
+    except queue.Empty:
+        _worker_stop()  # worker treo: giết đi, lần sau khởi động lại
+        return None
+    if line is None:
+        _worker_stop()
+        return None
+    try:
+        return json.loads(line)
+    except Exception:
+        _worker_stop()
+        return None
+
+
+def warm_worker():
+    """
+    Khởi động worker + bắt tay dongle ở nền khi server bắt đầu, để lần
+    bấm đầu tiên cũng nhanh. Dongle chưa cắm cũng không sao: worker ở
+    lại và tự kết nối khi có lệnh.
+    """
+    def _go():
+        with USB_LOCK:
+            _worker_cmd({"cmd": "ping"}, timeout=15)
+
+    threading.Thread(target=_go, daemon=True).start()
+
 def driver_learn():
     """Học 1 nút. Trả về (ok, timings_str hoặc thông báo lỗi)."""
     with USB_LOCK:
+        res = _worker_cmd({"cmd": "learn"}, timeout=35)
+        if res is not None and res.get("ok") \
+                and valid_timings(res.get("timings") or ""):
+            return True, res["timings"]
+        if res is not None and res.get("err") == "nosignal":
+            return False, ("Không bắt được tín hiệu nào. Kiểm tra: remote "
+                           "chĩa thẳng vào dongle, bấm nút ngay khi bắt "
+                           "đầu học, pin remote còn tốt.")
         ok, out = run_driver(["--learn"], timeout=60)
     if not ok:
         return False, out
@@ -581,6 +832,16 @@ def driver_send(timings, freq):
     thành công (đã kiểm chứng: đèn vẫn bật/tắt đúng). Chấp nhận cả hai.
     """
     with USB_LOCK:
+        res = _worker_cmd({"cmd": "send", "timings": timings,
+                           "freq": freq}, timeout=15)
+        if res is not None and res.get("ok"):
+            return True, "Đã phát — dongle đã xác nhận."
+        if res is not None and res.get("err") == "noack":
+            # Frame đã ghi xuống dongle nhưng không thấy ACK trong 2s.
+            # Không phát lại (tránh bật/tắt trùng), báo đúng sự thật.
+            return False, ("Dongle không xác nhận đã phát. Kiểm tra dongle "
+                           "còn cắm, cáp chắc chắn rồi thử lại.")
+        # Worker không dùng được hoặc frame chưa phát: cách cũ.
         ok, out = run_driver(["--send-raw", timings, "--freq", str(freq)],
                              timeout=30)
     ack = any("←" in ln and ("FF FF FF FF" in ln or "FA FA FA FA" in ln)

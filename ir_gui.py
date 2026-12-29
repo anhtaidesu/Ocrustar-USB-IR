@@ -25,7 +25,7 @@ import ir_model
 from ir_handlers import Handler
 from ir_model import (APP_BUILD, APP_VERSION, DRIVER, SCRIPT_DIR,
                       diagnose_usb, get_saved_port, lan_ip, load_data,
-                      pw_hash, save_data, scheduler_loop)
+                      pw_hash, save_data, scheduler_loop, warm_worker)
 
 POLL_MS = 5000
 
@@ -594,6 +594,7 @@ class App:
         ir_model.SERVER_PORT = self.port
         threading.Thread(target=self.server.serve_forever,
                          daemon=True).start()
+        warm_worker()
         if not self.scheduler_started:
             threading.Thread(target=scheduler_loop, daemon=True).start()
             self.scheduler_started = True

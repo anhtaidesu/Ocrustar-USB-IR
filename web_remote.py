@@ -25,7 +25,7 @@ from http.server import ThreadingHTTPServer
 import ir_model
 from ir_handlers import Handler
 from ir_model import (DRIVER, get_saved_port, lan_ip, load_data, pw_hash,
-                      save_data, scheduler_loop)
+                      save_data, scheduler_loop, warm_worker)
 
 
 def cli_selftest():
@@ -121,6 +121,7 @@ def run_console():
     except Exception:
         pass
     threading.Thread(target=scheduler_loop, daemon=True).start()
+    warm_worker()
     print("  Bấm Ctrl+C để tắt.")
     print("=" * 56)
     try:
